@@ -41,3 +41,6 @@ out/
 
 ### macOS ###
 .DS_Store
+
+### H2 file DB ###
+data/

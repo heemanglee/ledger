@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: ledger
+  datasource:
+    url: jdbc:h2:file:./data/ledger
+    username: sa
+    password:
+  jpa:
+    # Hibernate가 JDBC의 PreparedStatement를 사용해 DB에 쿼리 날릴 때,
+    # SQL 틀만 먼저 보내고(실제 값이 ?로 되어 있는), 그 다음에 실제 값을 바인딩하여 한번 더 보낸다.
+    # show-sql 옵션은 SQL 틀을 보여주는 옵션이다.
+    show-sql: false
+    hibernate:
+      ddl-auto: update
+  h2:
+    console:
+      enabled: true
+
+decorator:
+  datasource:
+    p6spy:
+      # 출력 형식: 실행 시간 | SQL
+      log-format: "%(executionTime)ms | %(sqlSingleLine)"
