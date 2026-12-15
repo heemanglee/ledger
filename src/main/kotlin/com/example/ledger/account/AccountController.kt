@@ -1,0 +1,49 @@
+package com.example.ledger.account
+
+import com.example.ledger.transaction.Transaction
+import com.example.ledger.transaction.TransactionType
+import org.springframework.http.HttpStatus
+import org.springframework.web.bind.annotation.*
+import java.time.Instant
+
+@RestController
+@RequestMapping("/accounts")
+class AccountController(
+    private val accountService: AccountService,
+) {
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    fun create(): AccountResponse = AccountResponse.from(accountService.create())
+
+
+    @PostMapping("/{id}/deposit")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun deposit(@PathVariable id: Long, @RequestBody request: AmountRequest): TransactionResponse =
+        TransactionResponse.from(accountService.deposit(id, request.amount))
+
+    @PostMapping("/{id}/withdraw")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun withdraw(@PathVariable id: Long, @RequestBody request: AmountRequest): TransactionResponse =
+        TransactionResponse.from(accountService.withdraw(id, request.amount))
+}
+
+data class AmountRequest(val amount: Long)
+
+data class AccountResponse(val id: Long, val balance: Long) {
+    companion object {
+        fun from(account: Account) = AccountResponse(account.id!!, account.balance)
+    }
+}
+
+data class TransactionResponse(
+    val id: Long,
+    val accountId: Long,
+    val type: TransactionType,
+    val amount: Long,
+    val balanceAfter: Long,
+    val createdAt: Instant,
+) {
+    companion object {
+        fun from(t: Transaction) = TransactionResponse(t.id!!, t.accountId, t.type, t.amount, t.balanceAfter, t.createdAt)
+    }
+}
