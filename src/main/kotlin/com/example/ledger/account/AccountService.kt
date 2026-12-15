@@ -31,6 +31,16 @@ class AccountService(
         return record(account, TransactionType.WITHDRAW, amount)
     }
 
+    @Transactional(readOnly = true)
+    fun getAccount(accountId: Long): Account =
+        accountRepository.findById(accountId).orElseThrow { AccountNotFoundException(accountId) }
+
+    @Transactional(readOnly = true)
+    fun getTransactions(accountId: Long): List<Transaction> {
+        if (!accountRepository.existsById(accountId)) throw AccountNotFoundException(accountId)
+        return transactionRepository.findByAccountIdOrderByCreatedAtDescIdDesc(accountId)
+    }
+
     private fun findForUpdate(accountId: Long): Account =
         accountRepository.findByIdForUpdate(accountId) ?: throw AccountNotFoundException(accountId)
 

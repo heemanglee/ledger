@@ -15,6 +15,12 @@ class AccountController(
     @ResponseStatus(HttpStatus.CREATED)
     fun create(): AccountResponse = AccountResponse.from(accountService.create())
 
+    @GetMapping("/{id}")
+    fun get(@PathVariable id: Long): AccountResponse = AccountResponse.from(accountService.getAccount(id))
+
+    @GetMapping("/{id}/transactions")
+    fun transactions(@PathVariable id: Long): List<TransactionResponse> =
+        accountService.getTransactions(id).map { TransactionResponse.from(it) }
 
     @PostMapping("/{id}/deposit")
     @ResponseStatus(HttpStatus.CREATED)
@@ -44,6 +50,7 @@ data class TransactionResponse(
     val createdAt: Instant,
 ) {
     companion object {
-        fun from(t: Transaction) = TransactionResponse(t.id!!, t.accountId, t.type, t.amount, t.balanceAfter, t.createdAt)
+        fun from(t: Transaction) =
+            TransactionResponse(t.id!!, t.accountId, t.type, t.amount, t.balanceAfter, t.createdAt)
     }
 }
