@@ -19,8 +19,11 @@ class AccountController(
     fun get(@PathVariable id: Long): AccountResponse = AccountResponse.from(accountService.getAccount(id))
 
     @GetMapping("/{id}/transactions")
-    fun transactions(@PathVariable id: Long): List<TransactionResponse> =
-        accountService.getTransactions(id).map { TransactionResponse.from(it) }
+    fun transactions(
+        @PathVariable id: Long,
+        @RequestParam(required = false) type: TransactionType?,
+    ): List<TransactionResponse> =
+        accountService.getTransactions(id, type).map { TransactionResponse.from(it) }
 
     @PostMapping("/{id}/deposit")
     @ResponseStatus(HttpStatus.CREATED)

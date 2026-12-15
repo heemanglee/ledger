@@ -36,9 +36,14 @@ class AccountService(
         accountRepository.findById(accountId).orElseThrow { AccountNotFoundException(accountId) }
 
     @Transactional(readOnly = true)
-    fun getTransactions(accountId: Long): List<Transaction> {
+    fun getTransactions(accountId: Long, type: TransactionType?): List<Transaction> {
         if (!accountRepository.existsById(accountId)) throw AccountNotFoundException(accountId)
-        return transactionRepository.findByAccountIdOrderByCreatedAtDescIdDesc(accountId)
+
+        return if (type == null) { // type이 null이면 필터 없이 입금과 출금 둘 다 조회한다.
+            transactionRepository.findByAccountIdOrderByCreatedAtDescIdDesc(accountId)
+        } else { // 입금 or 출금 중 하나만 조회한다.
+            transactionRepository.findByAccountIdAndTypeOrderByCreatedAtDescIdDesc(accountId, type)
+        }
     }
 
     private fun findForUpdate(accountId: Long): Account =
