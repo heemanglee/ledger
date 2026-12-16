@@ -1,0 +1,180 @@
+package com.example.ledger.account
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import org.hamcrest.Matchers.hasSize
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.transaction.annotation.Transactional
+
+// @WebMvcTest + Mock 서비스 대신 @SpringBootTest를 쓴다.
+// 컨트롤러 → 서비스 → JPA → H2까지 실제로 거쳐서, 예외 매핑(409/404/400)과 저장 결과를 함께 검증하려는 목적이다.
+// MockMvc 요청은 테스트와 같은 스레드에서 실행되므로 @Transactional 롤백으로 테스트 간 데이터가 정리된다.
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class AccountControllerTest {
+
+    @Autowired lateinit var mockMvc: MockMvc
+    @Autowired lateinit var objectMapper: ObjectMapper
+
+    private val missingId = 999_999L
+
+    // 각 테스트가 독립적으로 계좌를 만든다. 다른 테스트가 만든 id에 기대지 않기 위해서다.
+    private fun createAccount(): Long {
+        val body = mockMvc.perform(post("/accounts"))
+            .andExpect(status().isCreated)
+            .andReturn().response.contentAsString
+        return objectMapper.readTree(body)["id"].asLong()
+    }
+
+    private fun amount(value: Long) = """{"amount": $value}"""
+
+    private fun deposit(id: Long, value: Long) =
+        mockMvc.perform(post("/accounts/$id/deposit").contentType(MediaType.APPLICATION_JSON).content(amount(value)))
+
+    private fun withdraw(id: Long, value: Long) =
+        mockMvc.perform(post("/accounts/$id/withdraw").contentType(MediaType.APPLICATION_JSON).content(amount(value)))
+
+    // ---- 계좌 생성 ----
+
+    @Test
+    fun `계좌를 생성하면 상태 코드 201과 잔액 0을 돌려준다`() {
+        mockMvc.perform(post("/accounts"))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.id").isNumber)
+            .andExpect(jsonPath("$.balance").value(0))
+    }
+
+    // ---- 입금 ----
+
+    @Test
+    fun `입금 성공`() {
+        val id = createAccount()
+        deposit(id, 10_000)
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.accountId").value(id))
+            .andExpect(jsonPath("$.type").value("DEPOSIT"))
+            .andExpect(jsonPath("$.amount").value(10_000))
+            .andExpect(jsonPath("$.balanceAfter").value(10_000))
+    }
+
+    @Test
+    fun `0 이하 금액 입금은 400`() {
+        val id = createAccount()
+        deposit(id, 0)
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.status").value(400))
+            .andExpect(jsonPath("$.message").value("금액은 0보다 커야 합니다."))
+    }
+
+    @Test
+    fun `없는 계좌에 입금하면 404`() {
+        deposit(missingId, 1_000)
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.status").value(404))
+    }
+
+    // ---- 출금 ----
+
+    @Test
+    fun `출금 성공`() {
+        val id = createAccount()
+        deposit(id, 10_000)
+        withdraw(id, 3_000)
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.type").value("WITHDRAW"))
+            .andExpect(jsonPath("$.amount").value(3_000))
+            .andExpect(jsonPath("$.balanceAfter").value(7_000))
+    }
+
+    @Test
+    fun `잔액보다 많이 출금하면 409이고 잔액과 거래 기록은 변하지 않는다`() {
+        val id = createAccount()
+        deposit(id, 1_000)
+        withdraw(id, 5_000)
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.status").value(409))
+
+        // 실패한 출금이 부분적으로라도 반영되지 않았는지 확인한다
+        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(1_000))
+        mockMvc.perform(get("/accounts/$id/transactions")).andExpect(jsonPath("$", hasSize<Any>(1)))
+    }
+
+    @Test
+    fun `0 이하 금액 출금은 400`() {
+        val id = createAccount()
+        withdraw(id, -100).andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `없는 계좌에서 출금하면 404`() {
+        withdraw(missingId, 1_000).andExpect(status().isNotFound)
+    }
+
+    // ---- 잔액 조회 ----
+
+    @Test
+    fun `잔액 조회 성공`() {
+        val id = createAccount()
+        deposit(id, 5_000)
+        mockMvc.perform(get("/accounts/$id"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.id").value(id))
+            .andExpect(jsonPath("$.balance").value(5_000))
+    }
+
+    @Test
+    fun `없는 계좌 조회는 404`() {
+        mockMvc.perform(get("/accounts/$missingId"))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.message").value("계좌를 찾을 수 없습니다. (id: $missingId)"))
+    }
+
+    // ---- 거래 기록 조회 ----
+
+    @Test
+    fun `거래 기록은 최신순으로 조회된다`() {
+        val id = createAccount()
+        deposit(id, 10_000)
+        withdraw(id, 3_000)
+        mockMvc.perform(get("/accounts/$id/transactions"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$", hasSize<Any>(2)))
+            // createdAt이 같을 수 있어도 id desc가 2차 정렬이라 순서가 고정된다
+            .andExpect(jsonPath("$[0].type").value("WITHDRAW"))
+            .andExpect(jsonPath("$[1].type").value("DEPOSIT"))
+    }
+
+    @Test
+    fun `type 파라미터로 거래 종류를 필터링할 수 있다`() {
+        val id = createAccount()
+        deposit(id, 10_000)
+        deposit(id, 2_000)
+        withdraw(id, 3_000)
+        mockMvc.perform(get("/accounts/$id/transactions").param("type", "DEPOSIT"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$", hasSize<Any>(2)))
+            .andExpect(jsonPath("$[*].type").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.`is`("DEPOSIT"))))
+    }
+
+    @Test
+    fun `잘못된 type 값은 400`() {
+        val id = createAccount()
+        mockMvc.perform(get("/accounts/$id/transactions").param("type", "TRANSFER"))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("잘못된 요청 값입니다. (type: TRANSFER)"))
+    }
+
+    @Test
+    fun `없는 계좌의 거래 기록 조회는 404`() {
+        mockMvc.perform(get("/accounts/$missingId/transactions")).andExpect(status().isNotFound)
+    }
+}

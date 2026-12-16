@@ -44,3 +44,6 @@ out/
 
 ### H2 file DB ###
 data/
+
+### p6spy ###
+spy.log
