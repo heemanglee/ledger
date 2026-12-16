@@ -11,7 +11,8 @@ spring:
     # show-sql 옵션은 SQL 틀을 보여주는 옵션이다.
     show-sql: false
     hibernate:
-      ddl-auto: update
+      # 스키마는 Flyway가 만들고, Hibernate는 엔티티 매핑과 스키마가 일치하는지만 검사한다.
+      ddl-auto: validate
   h2:
     console:
       enabled: true

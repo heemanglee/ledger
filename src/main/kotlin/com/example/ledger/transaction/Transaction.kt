@@ -1,6 +1,8 @@
 package com.example.ledger.transaction
 
 import jakarta.persistence.*
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 import java.time.Instant
 
 @Entity
@@ -12,7 +14,11 @@ class Transaction(
 
     val accountId: Long,
 
-    @Enumerated(EnumType.STRING) // DB에 0/1 대신 "DEPOSIT" 문자열로 저장
+    @Enumerated(EnumType.STRING)
+    // Hibernate 6은 H2와 MySQL에서 EnumType.STRING을 네이티브 enum 컬럼으로 매핑한다.
+    // enum 컬럼을 사용하게 되면 enum에 상수를 추가할 때마다 테이블 업데이트가 필요하다.
+    // 현재는 구현 단계이므로 enum 상수가 자주 바뀔 수 있어 varchar 타입으로 생성한다.
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     val type: TransactionType,
 
     val amount: Long,

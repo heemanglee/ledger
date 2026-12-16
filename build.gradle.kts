@@ -25,6 +25,8 @@ dependencies {
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     runtimeOnly("com.h2database:h2")
+    // 스키마 생성과 변경을 Hibernate(ddl-auto) 대신 db/migration의 SQL 스크립트로 관리한다
+    implementation("org.flywaydb:flyway-core")
     // p6spy: 쿼리 로그의 ? 자리에 실제 바인딩 값을 넣어 출력
     implementation("com.github.gavlyukovskiy:p6spy-spring-boot-starter:1.12.1")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
