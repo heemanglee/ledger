@@ -1,7 +1,11 @@
 package com.example.ledger.account
 
 import com.example.ledger.common.InsufficientBalanceException
-import jakarta.persistence.*
+import jakarta.persistence.Entity
+import jakarta.persistence.GeneratedValue
+import jakarta.persistence.GenerationType
+import jakarta.persistence.Id
+import jakarta.persistence.Table
 
 @Entity
 @Table(name = "accounts")
@@ -9,7 +13,6 @@ class Account(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long? = null,
-
     balance: Long = 0,
 ) {
     // 외부에서 balance를 직접 바꾸지 못하게 막고, deposit/withdraw로만 바뀌게 한다
@@ -28,6 +31,5 @@ class Account(
         balance -= amount
     }
 
-    private fun validateAmount(amount: Long) =
-        require(amount > 0) { "금액은 0보다 커야 합니다." }
+    private fun validateAmount(amount: Long) = require(amount > 0) { "금액은 0보다 커야 합니다." }
 }

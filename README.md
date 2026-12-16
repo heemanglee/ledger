@@ -20,6 +20,23 @@ Kotlin + Spring Boot로 만드는 작은 가계부 API입니다.
 
 서버는 `http://localhost:8080`에서 뜹니다.
 
+## 코드 포맷
+
+ktlint 규칙(`.editorconfig`)을 Spotless로 검사한다. `./gradlew build`는 포맷 위반이 있으면 실패한다.
+
+```bash
+./gradlew spotlessApply   # 자동 수정
+./gradlew spotlessCheck   # 검사만
+```
+
+커밋할 때 자동으로 포맷하려면 클론 후 한 번 훅 경로를 등록한다.
+
+```bash
+git config core.hooksPath .githooks
+```
+
+등록하면 `.githooks/pre-commit`이 스테이징된 `.kt`, `.kts` 파일을 `spotlessApply`로 포맷한 뒤 다시 스테이징한다.
+
 ## 테스트
 
 ```bash

@@ -16,7 +16,10 @@ class AccountService(
     fun create(): Account = accountRepository.save(Account())
 
     @Transactional
-    fun deposit(accountId: Long, amount: Long): Transaction {
+    fun deposit(
+        accountId: Long,
+        amount: Long,
+    ): Transaction {
         // 비관적 락 사용 시, 트랜잭션을 사용해야 트랜잭션 종료 시 락이 반환된다.
         // 트랜잭션 없이 비관적 락 사용 시, 조회와 동시에 락을 바로 반환하므로 다른 트랜잭션에서 동일한 값을 읽는 문제 발생할 수 있다.
         val account = findForUpdate(accountId)
@@ -25,7 +28,10 @@ class AccountService(
     }
 
     @Transactional
-    fun withdraw(accountId: Long, amount: Long): Transaction {
+    fun withdraw(
+        accountId: Long,
+        amount: Long,
+    ): Transaction {
         val account = findForUpdate(accountId)
         account.withdraw(amount)
         return record(account, TransactionType.WITHDRAW, amount)
@@ -36,7 +42,10 @@ class AccountService(
         accountRepository.findById(accountId).orElseThrow { AccountNotFoundException(accountId) }
 
     @Transactional(readOnly = true)
-    fun getTransactions(accountId: Long, type: TransactionType?): List<Transaction> {
+    fun getTransactions(
+        accountId: Long,
+        type: TransactionType?,
+    ): List<Transaction> {
         if (!accountRepository.existsById(accountId)) throw AccountNotFoundException(accountId)
 
         return if (type == null) { // type이 null이면 필터 없이 입금과 출금 둘 다 조회한다.
@@ -50,7 +59,11 @@ class AccountService(
         accountRepository.findByIdForUpdate(accountId) ?: throw AccountNotFoundException(accountId)
 
     // 잔액 변경과 거래 기록을 한 트랜잭션에서 저장한다.
-    private fun record(account: Account, type: TransactionType, amount: Long): Transaction =
+    private fun record(
+        account: Account,
+        type: TransactionType,
+        amount: Long,
+    ): Transaction =
         transactionRepository.save(
             Transaction(accountId = account.id!!, type = type, amount = amount, balanceAfter = account.balance),
         )

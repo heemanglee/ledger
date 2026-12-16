@@ -7,5 +7,5 @@ import org.springframework.boot.runApplication
 class LedgerApplication
 
 fun main(args: Array<String>) {
-	runApplication<LedgerApplication>(*args)
+    runApplication<LedgerApplication>(*args)
 }

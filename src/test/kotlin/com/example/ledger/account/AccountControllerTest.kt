@@ -21,33 +21,41 @@ import org.springframework.transaction.annotation.Transactional
 @AutoConfigureMockMvc
 @Transactional
 class AccountControllerTest {
-
     @Autowired lateinit var mockMvc: MockMvc
+
     @Autowired lateinit var objectMapper: ObjectMapper
 
     private val missingId = 999_999L
 
     // 각 테스트가 독립적으로 계좌를 만든다. 다른 테스트가 만든 id에 기대지 않기 위해서다.
     private fun createAccount(): Long {
-        val body = mockMvc.perform(post("/accounts"))
-            .andExpect(status().isCreated)
-            .andReturn().response.contentAsString
+        val body =
+            mockMvc
+                .perform(post("/accounts"))
+                .andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
         return objectMapper.readTree(body)["id"].asLong()
     }
 
     private fun amount(value: Long) = """{"amount": $value}"""
 
-    private fun deposit(id: Long, value: Long) =
-        mockMvc.perform(post("/accounts/$id/deposit").contentType(MediaType.APPLICATION_JSON).content(amount(value)))
+    private fun deposit(
+        id: Long,
+        value: Long,
+    ) = mockMvc.perform(post("/accounts/$id/deposit").contentType(MediaType.APPLICATION_JSON).content(amount(value)))
 
-    private fun withdraw(id: Long, value: Long) =
-        mockMvc.perform(post("/accounts/$id/withdraw").contentType(MediaType.APPLICATION_JSON).content(amount(value)))
+    private fun withdraw(
+        id: Long,
+        value: Long,
+    ) = mockMvc.perform(post("/accounts/$id/withdraw").contentType(MediaType.APPLICATION_JSON).content(amount(value)))
 
     // ---- 계좌 생성 ----
 
     @Test
     fun `계좌를 생성하면 상태 코드 201과 잔액 0을 돌려준다`() {
-        mockMvc.perform(post("/accounts"))
+        mockMvc
+            .perform(post("/accounts"))
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.id").isNumber)
             .andExpect(jsonPath("$.balance").value(0))
@@ -125,7 +133,8 @@ class AccountControllerTest {
     fun `잔액 조회 성공`() {
         val id = createAccount()
         deposit(id, 5_000)
-        mockMvc.perform(get("/accounts/$id"))
+        mockMvc
+            .perform(get("/accounts/$id"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.id").value(id))
             .andExpect(jsonPath("$.balance").value(5_000))
@@ -133,7 +142,8 @@ class AccountControllerTest {
 
     @Test
     fun `없는 계좌 조회는 404`() {
-        mockMvc.perform(get("/accounts/$missingId"))
+        mockMvc
+            .perform(get("/accounts/$missingId"))
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.message").value("계좌를 찾을 수 없습니다. (id: $missingId)"))
     }
@@ -145,7 +155,8 @@ class AccountControllerTest {
         val id = createAccount()
         deposit(id, 10_000)
         withdraw(id, 3_000)
-        mockMvc.perform(get("/accounts/$id/transactions"))
+        mockMvc
+            .perform(get("/accounts/$id/transactions"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$", hasSize<Any>(2)))
             // createdAt이 같을 수 있어도 id desc가 2차 정렬이라 순서가 고정된다
@@ -159,16 +170,20 @@ class AccountControllerTest {
         deposit(id, 10_000)
         deposit(id, 2_000)
         withdraw(id, 3_000)
-        mockMvc.perform(get("/accounts/$id/transactions").param("type", "DEPOSIT"))
+        mockMvc
+            .perform(get("/accounts/$id/transactions").param("type", "DEPOSIT"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$", hasSize<Any>(2)))
-            .andExpect(jsonPath("$[*].type").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.`is`("DEPOSIT"))))
+            .andExpect(
+                jsonPath("$[*].type").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.`is`("DEPOSIT"))),
+            )
     }
 
     @Test
     fun `잘못된 type 값은 400`() {
         val id = createAccount()
-        mockMvc.perform(get("/accounts/$id/transactions").param("type", "TRANSFER"))
+        mockMvc
+            .perform(get("/accounts/$id/transactions").param("type", "TRANSFER"))
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.message").value("잘못된 요청 값입니다. (type: TRANSFER)"))
     }

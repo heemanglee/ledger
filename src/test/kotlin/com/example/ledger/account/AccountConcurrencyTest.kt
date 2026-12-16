@@ -20,9 +20,10 @@ import kotlin.test.assertTrue
 // 대신 @AfterEach에서 직접 지워 다음 테스트와 데이터가 섞이지 않게 한다.
 @SpringBootTest
 class AccountConcurrencyTest {
-
     @Autowired lateinit var accountService: AccountService
+
     @Autowired lateinit var accountRepository: AccountRepository
+
     @Autowired lateinit var transactionRepository: TransactionRepository
 
     @AfterEach
@@ -83,7 +84,11 @@ class AccountConcurrencyTest {
         assertEquals(0, accountRepository.findById(accountId).get().balance)
         assertEquals(
             10,
-            transactionRepository.findByAccountIdAndTypeOrderByCreatedAtDescIdDesc(accountId, TransactionType.WITHDRAW).size,
+            transactionRepository
+                .findByAccountIdAndTypeOrderByCreatedAtDescIdDesc(
+                    accountId,
+                    TransactionType.WITHDRAW,
+                ).size,
         )
     }
 }

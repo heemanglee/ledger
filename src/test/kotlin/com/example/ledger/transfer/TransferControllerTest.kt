@@ -18,31 +18,40 @@ import org.springframework.transaction.annotation.Transactional
 @AutoConfigureMockMvc
 @Transactional
 class TransferControllerTest {
-
     @Autowired lateinit var mockMvc: MockMvc
+
     @Autowired lateinit var objectMapper: ObjectMapper
 
     private val missingId = 999_999L
 
     private fun createAccount(initialBalance: Long = 0): Long {
-        val body = mockMvc.perform(post("/accounts"))
-            .andExpect(status().isCreated)
-            .andReturn().response.contentAsString
+        val body =
+            mockMvc
+                .perform(post("/accounts"))
+                .andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
         val id = objectMapper.readTree(body)["id"].asLong()
         if (initialBalance > 0) {
-            mockMvc.perform(
-                post("/accounts/$id/deposit").contentType(MediaType.APPLICATION_JSON).content("""{"amount": $initialBalance}"""),
-            ).andExpect(status().isCreated)
+            mockMvc
+                .perform(
+                    post(
+                        "/accounts/$id/deposit",
+                    ).contentType(MediaType.APPLICATION_JSON).content("""{"amount": $initialBalance}"""),
+                ).andExpect(status().isCreated)
         }
         return id
     }
 
-    private fun transfer(from: Long, to: Long, amount: Long) =
-        mockMvc.perform(
-            post("/transfers")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""{"fromAccountId": $from, "toAccountId": $to, "amount": $amount}"""),
-        )
+    private fun transfer(
+        from: Long,
+        to: Long,
+        amount: Long,
+    ) = mockMvc.perform(
+        post("/transfers")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""{"fromAccountId": $from, "toAccountId": $to, "amount": $amount}"""),
+    )
 
     private fun balanceOf(id: Long) = get("/accounts/$id")
 
@@ -63,9 +72,11 @@ class TransferControllerTest {
 
         mockMvc.perform(balanceOf(a)).andExpect(jsonPath("$.balance").value(7_000))
         mockMvc.perform(balanceOf(b)).andExpect(jsonPath("$.balance").value(5_000))
-        mockMvc.perform(get("/accounts/$a/transactions").param("type", "TRANSFER_OUT"))
+        mockMvc
+            .perform(get("/accounts/$a/transactions").param("type", "TRANSFER_OUT"))
             .andExpect(jsonPath("$", hasSize<Any>(1)))
-        mockMvc.perform(get("/accounts/$b/transactions").param("type", "TRANSFER_IN"))
+        mockMvc
+            .perform(get("/accounts/$b/transactions").param("type", "TRANSFER_IN"))
             .andExpect(jsonPath("$", hasSize<Any>(1)))
     }
 

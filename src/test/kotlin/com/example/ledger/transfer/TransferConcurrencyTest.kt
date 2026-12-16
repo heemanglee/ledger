@@ -17,10 +17,12 @@ import kotlin.test.assertTrue
 
 @SpringBootTest
 class TransferConcurrencyTest {
-
     @Autowired lateinit var transferService: TransferService
+
     @Autowired lateinit var accountService: AccountService
+
     @Autowired lateinit var accountRepository: AccountRepository
+
     @Autowired lateinit var transactionRepository: TransactionRepository
 
     @AfterEach
@@ -81,8 +83,22 @@ class TransferConcurrencyTest {
 
         // 이체 1건마다 TRANSFER_OUT과 TRANSFER_IN이 한 건씩 기록되었는지 확인한다
         for (id in listOf(a, b)) {
-            assertEquals(perDirection, transactionRepository.findByAccountIdAndTypeOrderByCreatedAtDescIdDesc(id, TransactionType.TRANSFER_OUT).size)
-            assertEquals(perDirection, transactionRepository.findByAccountIdAndTypeOrderByCreatedAtDescIdDesc(id, TransactionType.TRANSFER_IN).size)
+            assertEquals(
+                perDirection,
+                transactionRepository
+                    .findByAccountIdAndTypeOrderByCreatedAtDescIdDesc(
+                        id,
+                        TransactionType.TRANSFER_OUT,
+                    ).size,
+            )
+            assertEquals(
+                perDirection,
+                transactionRepository
+                    .findByAccountIdAndTypeOrderByCreatedAtDescIdDesc(
+                        id,
+                        TransactionType.TRANSFER_IN,
+                    ).size,
+            )
         }
     }
 }

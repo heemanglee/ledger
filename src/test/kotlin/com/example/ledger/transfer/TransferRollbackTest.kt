@@ -19,9 +19,10 @@ import kotlin.test.assertFailsWith
 // @Transactional을 붙이면 서비스가 테스트 트랜잭션에 합류해 롤백 결과를 커밋된 DB 값으로 확인할 수 없으므로 붙이지 않는다.
 @SpringBootTest
 class TransferRollbackTest {
-
     @Autowired lateinit var transferService: TransferService
+
     @Autowired lateinit var accountService: AccountService
+
     @Autowired lateinit var accountRepository: AccountRepository
 
     // 실제 저장은 그대로 하되 TRANSFER_IN 저장에서만 예외를 던지도록 spy로 감싼다
@@ -49,6 +50,8 @@ class TransferRollbackTest {
 
         assertEquals(10_000, accountRepository.findById(a).get().balance)
         assertEquals(0, accountRepository.findById(b).get().balance)
-        assertEquals(0, transactionRepository.findByAccountIdAndTypeOrderByCreatedAtDescIdDesc(a, TransactionType.TRANSFER_OUT).size)
+        val transferOuts =
+            transactionRepository.findByAccountIdAndTypeOrderByCreatedAtDescIdDesc(a, TransactionType.TRANSFER_OUT)
+        assertEquals(0, transferOuts.size)
     }
 }

@@ -3,7 +3,14 @@ package com.example.ledger.account
 import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionType
 import org.springframework.http.HttpStatus
-import org.springframework.web.bind.annotation.*
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.ResponseStatus
+import org.springframework.web.bind.annotation.RestController
 import java.time.Instant
 
 @RestController
@@ -16,29 +23,39 @@ class AccountController(
     fun create(): AccountResponse = AccountResponse.from(accountService.create())
 
     @GetMapping("/{id}")
-    fun get(@PathVariable id: Long): AccountResponse = AccountResponse.from(accountService.getAccount(id))
+    fun get(
+        @PathVariable id: Long,
+    ): AccountResponse = AccountResponse.from(accountService.getAccount(id))
 
     @GetMapping("/{id}/transactions")
     fun transactions(
         @PathVariable id: Long,
         @RequestParam(required = false) type: TransactionType?,
-    ): List<TransactionResponse> =
-        accountService.getTransactions(id, type).map { TransactionResponse.from(it) }
+    ): List<TransactionResponse> = accountService.getTransactions(id, type).map { TransactionResponse.from(it) }
 
     @PostMapping("/{id}/deposit")
     @ResponseStatus(HttpStatus.CREATED)
-    fun deposit(@PathVariable id: Long, @RequestBody request: AmountRequest): TransactionResponse =
-        TransactionResponse.from(accountService.deposit(id, request.amount))
+    fun deposit(
+        @PathVariable id: Long,
+        @RequestBody request: AmountRequest,
+    ): TransactionResponse = TransactionResponse.from(accountService.deposit(id, request.amount))
 
     @PostMapping("/{id}/withdraw")
     @ResponseStatus(HttpStatus.CREATED)
-    fun withdraw(@PathVariable id: Long, @RequestBody request: AmountRequest): TransactionResponse =
-        TransactionResponse.from(accountService.withdraw(id, request.amount))
+    fun withdraw(
+        @PathVariable id: Long,
+        @RequestBody request: AmountRequest,
+    ): TransactionResponse = TransactionResponse.from(accountService.withdraw(id, request.amount))
 }
 
-data class AmountRequest(val amount: Long)
+data class AmountRequest(
+    val amount: Long,
+)
 
-data class AccountResponse(val id: Long, val balance: Long) {
+data class AccountResponse(
+    val id: Long,
+    val balance: Long,
+) {
     companion object {
         fun from(account: Account) = AccountResponse(account.id!!, account.balance)
     }

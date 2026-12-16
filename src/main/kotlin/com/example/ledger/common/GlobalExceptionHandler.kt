@@ -6,7 +6,10 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 
-data class ErrorResponse(val status: Int, val message: String?)
+data class ErrorResponse(
+    val status: Int,
+    val message: String?,
+)
 
 @RestControllerAdvice
 class GlobalExceptionHandler {
@@ -25,6 +28,8 @@ class GlobalExceptionHandler {
     @ExceptionHandler(InsufficientBalanceException::class)
     fun handleInsufficient(e: InsufficientBalanceException) = error(HttpStatus.CONFLICT, e.message)
 
-    private fun error(status: HttpStatus, message: String?) =
-        ResponseEntity.status(status).body(ErrorResponse(status.value(), message))
+    private fun error(
+        status: HttpStatus,
+        message: String?,
+    ) = ResponseEntity.status(status).body(ErrorResponse(status.value(), message))
 }

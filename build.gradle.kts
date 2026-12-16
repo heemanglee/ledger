@@ -4,6 +4,8 @@ plugins {
     kotlin("plugin.jpa") version "2.2.21"
     id("org.springframework.boot") version "3.5.8"
     id("io.spring.dependency-management") version "1.1.7"
+    // 코드 포맷 검사와 자동 수정: ktlint 규칙은 .editorconfig에서 읽는다
+    id("com.diffplug.spotless") version "7.0.2"
 }
 
 group = "com.example"
@@ -42,4 +44,14 @@ kotlin {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+}
+
+spotless {
+    kotlin {
+        target("src/**/*.kt")
+        ktlint()
+    }
+    kotlinGradle {
+        ktlint()
+    }
 }

@@ -9,7 +9,6 @@ import kotlin.test.assertFailsWith
 
 // 스프링 없이 엔티티 객체만 검증한다. 도메인 규칙은 DB나 웹과 무관하므로 빠르게 돌 수 있다.
 class AccountTest {
-
     @Test
     fun `입금하면 잔액이 늘어난다`() {
         val account = Account(balance = 1_000)
