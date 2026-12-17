@@ -2,6 +2,7 @@ package com.example.ledger.common
 
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.MissingRequestHeaderException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
@@ -21,12 +22,21 @@ class GlobalExceptionHandler {
     fun handleTypeMismatch(e: MethodArgumentTypeMismatchException) =
         error(HttpStatus.BAD_REQUEST, "잘못된 요청 값입니다. (${e.name}: ${e.value})")
 
+    // 필수 헤더(Idempotency-Key 등)가 없을 때
+    @ExceptionHandler(MissingRequestHeaderException::class)
+    fun handleMissingHeader(e: MissingRequestHeaderException) =
+        error(HttpStatus.BAD_REQUEST, "${e.headerName} 헤더가 필요합니다.")
+
     @ExceptionHandler(AccountNotFoundException::class)
     fun handleNotFound(e: AccountNotFoundException) = error(HttpStatus.NOT_FOUND, e.message)
 
     // 요청 형식은 맞지만 현재 잔액 상태와 충돌하므로 409
     @ExceptionHandler(InsufficientBalanceException::class)
     fun handleInsufficient(e: InsufficientBalanceException) = error(HttpStatus.CONFLICT, e.message)
+
+    // 같은 멱등성 키로 내용이 다른 이체가 들어오면 이미 처리된 요청과 충돌하므로 409
+    @ExceptionHandler(IdempotencyKeyConflictException::class)
+    fun handleIdempotencyConflict(e: IdempotencyKeyConflictException) = error(HttpStatus.CONFLICT, e.message)
 
     private fun error(
         status: HttpStatus,

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -56,7 +57,7 @@ class TransferConcurrencyTest {
                 try {
                     ready.countDown()
                     start.await()
-                    transferService.transfer(from, to, amount)
+                    transferService.transfer(from, to, amount, UUID.randomUUID().toString())
                 } catch (e: Throwable) {
                     errors.add(e)
                 } finally {

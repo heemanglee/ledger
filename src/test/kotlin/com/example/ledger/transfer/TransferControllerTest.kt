@@ -13,6 +13,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -49,6 +50,7 @@ class TransferControllerTest {
         amount: Long,
     ) = mockMvc.perform(
         post("/transfers")
+            .header(IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString())
             .contentType(MediaType.APPLICATION_JSON)
             .content("""{"fromAccountId": $from, "toAccountId": $to, "amount": $amount}"""),
     )

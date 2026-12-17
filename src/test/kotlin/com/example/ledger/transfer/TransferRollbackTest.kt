@@ -12,6 +12,7 @@ import org.mockito.Mockito.doThrow
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
@@ -46,7 +47,7 @@ class TransferRollbackTest {
             .`when`(transactionRepository)
             .save(argThat<Transaction> { it != null && it.type == TransactionType.TRANSFER_IN })
 
-        assertFailsWith<IllegalStateException> { transferService.transfer(a, b, 3_000) }
+        assertFailsWith<IllegalStateException> { transferService.transfer(a, b, 3_000, UUID.randomUUID().toString()) }
 
         assertEquals(10_000, accountRepository.findById(a).get().balance)
         assertEquals(0, accountRepository.findById(b).get().balance)

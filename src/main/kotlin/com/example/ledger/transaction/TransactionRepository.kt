@@ -9,4 +9,11 @@ interface TransactionRepository : JpaRepository<Transaction, Long> {
         accountId: Long,
         type: TransactionType,
     ): List<Transaction>
+
+    fun findByAccountIdAndIdempotencyKey(
+        accountId: Long,
+        idempotencyKey: String,
+    ): Transaction?
+
+    fun findByTransferOutId(transferOutId: Long): Transaction?
 }

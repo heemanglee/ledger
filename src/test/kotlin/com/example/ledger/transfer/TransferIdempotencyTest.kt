@@ -1,0 +1,157 @@
+package com.example.ledger.transfer
+
+import com.example.ledger.account.AccountRepository
+import com.example.ledger.account.AccountService
+import com.example.ledger.transaction.TransactionRepository
+import com.example.ledger.transaction.TransactionType
+import com.fasterxml.jackson.databind.ObjectMapper
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.util.UUID
+import kotlin.test.assertEquals
+
+// 순차 요청에서의 이체 멱등성을 검증한다.
+@SpringBootTest
+@AutoConfigureMockMvc
+class TransferIdempotencyTest {
+    @Autowired lateinit var mockMvc: MockMvc
+
+    @Autowired lateinit var objectMapper: ObjectMapper
+
+    @Autowired lateinit var accountService: AccountService
+
+    @Autowired lateinit var accountRepository: AccountRepository
+
+    @Autowired lateinit var transactionRepository: TransactionRepository
+
+    @AfterEach
+    fun cleanUp() {
+        transactionRepository.deleteAllInBatch()
+        accountRepository.deleteAllInBatch()
+    }
+
+    private fun createAccount(initialBalance: Long = 0): Long {
+        val id = accountService.create().id!!
+        if (initialBalance > 0) accountService.deposit(id, initialBalance)
+        return id
+    }
+
+    private fun transfer(
+        from: Long,
+        to: Long,
+        amount: Long,
+        idempotencyKey: String?,
+    ): ResultActions {
+        val request =
+            post("/transfers")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"fromAccountId": $from, "toAccountId": $to, "amount": $amount}""")
+        idempotencyKey?.let { request.header(IDEMPOTENCY_KEY_HEADER, it) }
+        return mockMvc.perform(request)
+    }
+
+    private fun balanceOf(id: Long) = accountRepository.findById(id).get().balance
+
+    private fun countOf(
+        accountId: Long,
+        type: TransactionType,
+    ) = transactionRepository.findByAccountIdAndTypeOrderByCreatedAtDescIdDesc(accountId, type).size
+
+    @Test
+    fun `같은 키로 같은 이체를 두 번 요청하면 이체는 한 번만 실행되고 두 응답이 같다`() {
+        val a = createAccount(10_000)
+        val b = createAccount()
+        val key = UUID.randomUUID().toString()
+
+        val first =
+            transfer(a, b, 3_000, key)
+                .andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
+        val second =
+            transfer(a, b, 3_000, key)
+                .andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
+
+        // 문자열 비교는 필드 순서에 영향을 받으므로 JSON 트리로 비교한다
+        assertEquals(objectMapper.readTree(first), objectMapper.readTree(second))
+        assertEquals(7_000, balanceOf(a))
+        assertEquals(3_000, balanceOf(b))
+        assertEquals(1, countOf(a, TransactionType.TRANSFER_OUT))
+        assertEquals(1, countOf(b, TransactionType.TRANSFER_IN))
+
+        // 키는 TRANSFER_OUT에만, OUT의 id는 TRANSFER_IN에만 저장된다
+        val out = transactionRepository.findByAccountIdAndIdempotencyKey(a, key)!!
+        val inn = transactionRepository.findByTransferOutId(out.id!!)!!
+        assertEquals(null, out.transferOutId)
+        assertEquals(null, inn.idempotencyKey)
+        assertEquals(b, inn.accountId)
+    }
+
+    @Test
+    fun `같은 키로 금액이 다른 이체를 요청하면 409로 거절되고 이체는 실행되지 않는다`() {
+        val a = createAccount(10_000)
+        val b = createAccount()
+        val key = UUID.randomUUID().toString()
+
+        transfer(a, b, 3_000, key).andExpect(status().isCreated)
+        transfer(a, b, 5_000, key)
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.status").value(409))
+
+        assertEquals(7_000, balanceOf(a))
+        assertEquals(3_000, balanceOf(b))
+        assertEquals(1, countOf(a, TransactionType.TRANSFER_OUT))
+    }
+
+    @Test
+    fun `같은 키로 입금 계좌가 다른 이체를 요청하면 409로 거절된다`() {
+        val a = createAccount(10_000)
+        val b = createAccount()
+        val c = createAccount()
+        val key = UUID.randomUUID().toString()
+
+        transfer(a, b, 3_000, key).andExpect(status().isCreated)
+        transfer(a, c, 3_000, key).andExpect(status().isConflict)
+
+        assertEquals(7_000, balanceOf(a))
+        assertEquals(0, balanceOf(c))
+    }
+
+    @Test
+    fun `다른 키로 같은 이체를 두 번 요청하면 두 건 모두 처리된다`() {
+        val a = createAccount(10_000)
+        val b = createAccount()
+
+        transfer(a, b, 3_000, UUID.randomUUID().toString()).andExpect(status().isCreated)
+        transfer(a, b, 3_000, UUID.randomUUID().toString()).andExpect(status().isCreated)
+
+        assertEquals(4_000, balanceOf(a))
+        assertEquals(6_000, balanceOf(b))
+        assertEquals(2, countOf(a, TransactionType.TRANSFER_OUT))
+        assertEquals(2, countOf(b, TransactionType.TRANSFER_IN))
+    }
+
+    @Test
+    fun `Idempotency-Key 헤더가 없으면 400이고 이체는 실행되지 않는다`() {
+        val a = createAccount(10_000)
+        val b = createAccount()
+
+        transfer(a, b, 3_000, null)
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("Idempotency-Key 헤더가 필요합니다."))
+
+        assertEquals(10_000, balanceOf(a))
+        assertEquals(0, countOf(a, TransactionType.TRANSFER_OUT))
+    }
+}

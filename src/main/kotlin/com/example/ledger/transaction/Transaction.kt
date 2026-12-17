@@ -10,6 +10,7 @@ import jakarta.persistence.Table
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 @Entity
 @Table(name = "transactions")
@@ -26,5 +27,11 @@ class Transaction(
     val type: TransactionType,
     val amount: Long,
     val balanceAfter: Long, // 거래 직후 잔액. 나중에 잔액 흐름을 추적할 때 쓴다
-    val createdAt: Instant = Instant.now(),
+    // DB 컬럼(timestamp(6))이 마이크로초까지만 저장하므로 생성 시점에 맞춰 자른다.
+    // 자르지 않으면 처음 응답(나노초)과 저장된 레코드로 재현한 멱등 응답(마이크로초)의 값이 달라진다.
+    val createdAt: Instant = Instant.now().truncatedTo(ChronoUnit.MICROS),
+    // 이체 멱등성 키. TRANSFER_OUT 레코드에만 저장한다.
+    val idempotencyKey: String? = null,
+    // TRANSFER_IN 레코드에만 짝이 되는 TRANSFER_OUT의 id를 저장한다.
+    val transferOutId: Long? = null,
 )
