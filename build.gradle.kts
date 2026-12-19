@@ -26,18 +26,19 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
-    runtimeOnly("com.h2database:h2")
+    runtimeOnly("com.mysql:mysql-connector-j")
     // 스키마 생성과 변경을 Hibernate(ddl-auto) 대신 db/migration의 SQL 스크립트로 관리한다
     implementation("org.flywaydb:flyway-core")
+    runtimeOnly("org.flywaydb:flyway-mysql")
     // p6spy: 쿼리 로그의 ? 자리에 실제 바인딩 값을 넣어 출력
     implementation("com.github.gavlyukovskiy:p6spy-spring-boot-starter:1.12.1")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    // mysql 프로필 테스트: jdbc:tc: URL로 MySQL 컨테이너를 띄우고, Flyway가 MySQL 문법으로 마이그레이션한다
+    // 테스트 기본값은 운영과 같은 MySQL 8.4.13이다. jdbc:tc: URL이 Testcontainers로 컨테이너를 띄운다.
     testRuntimeOnly("org.testcontainers:mysql")
-    testRuntimeOnly("com.mysql:mysql-connector-j")
-    testRuntimeOnly("org.flywaydb:flyway-mysql")
+    // H2는 운영에 넣지 않는다. 격리 수준 비교 테스트(READ_COMMITTED, REPEATABLE_READ)를 h2 프로필로 돌릴 때만 쓴다.
+    testRuntimeOnly("com.h2database:h2")
 }
 
 kotlin {
@@ -48,10 +49,11 @@ kotlin {
 
 tasks.withType<Test> {
     useJUnitPlatform()
-    // 기본은 H2로 테스트한다. ./gradlew test -PtestDb=mysql 로 실행하면 mysql 프로필(MySQL 컨테이너)로 테스트한다.
+    // 기본은 MySQL(Testcontainers 8.4.13)로 테스트한다. Docker가 실행 중이어야 한다.
+    // ./gradlew test -PtestDb=h2 로 실행하면 h2 프로필(H2 인메모리)로 테스트한다.
     // DB별 테스트 클래스는 이 시스템 프로퍼티를 보고 실행 여부를 정한다(@H2Only, @MySqlOnly).
-    if (project.findProperty("testDb") == "mysql") {
-        systemProperty("spring.profiles.active", "mysql")
+    if (project.findProperty("testDb") == "h2") {
+        systemProperty("spring.profiles.active", "h2")
     }
 }
 

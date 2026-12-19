@@ -2,9 +2,11 @@ spring:
   application:
     name: ledger
   datasource:
-    url: jdbc:h2:file:./data/ledger
-    username: sa
-    password:
+    # 기본값은 로컬에서 compose의 mysql만 띄운 경우(docker compose up mysql)다.
+    # app까지 compose로 띄우면 SPRING_DATASOURCE_URL이 mysql 서비스 주소로 덮어쓴다.
+    url: "${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/ledger?useUnicode=true&characterEncoding=UTF-8}"
+    username: "${SPRING_DATASOURCE_USERNAME:ledger}"
+    password: "${SPRING_DATASOURCE_PASSWORD:ledger}"
   jpa:
     # Hibernate가 JDBC의 PreparedStatement를 사용해 DB에 쿼리 날릴 때,
     # SQL 틀만 먼저 보내고(실제 값이 ?로 되어 있는), 그 다음에 실제 값을 바인딩하여 한번 더 보낸다.
@@ -13,9 +15,6 @@ spring:
     hibernate:
       # 스키마는 Flyway가 만들고, Hibernate는 엔티티 매핑과 스키마가 일치하는지만 검사한다.
       ddl-auto: validate
-  h2:
-    console:
-      enabled: true
 
 decorator:
   datasource:

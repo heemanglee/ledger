@@ -1,8 +1,14 @@
+# 테스트 기본값은 운영과 같은 MySQL 8.4.13이다. Docker가 실행 중이어야 한다.
+# H2 격리 수준 비교 테스트는 application-h2.yml(h2 프로필)로 따로 실행한다.
 spring:
   datasource:
-    url: jdbc:h2:mem:ledger-test;DB_CLOSE_DELAY=-1
-    username: sa
-    password:
+    # Testcontainers JDBC URL: 첫 커넥션을 만들 때 mysql:8.4.13 컨테이너를 띄운다.
+    # TC_DAEMON=true: 테스트 컨텍스트마다 커넥션 풀이 닫혀도 JVM이 끝날 때까지 같은 컨테이너를 유지한다.
+    # 스키마는 메인 Flyway 마이그레이션(db/migration)을 그대로 적용한다.
+    url: jdbc:tc:mysql:8.4.13:///ledger_test?TC_DAEMON=true
+    driver-class-name: org.testcontainers.jdbc.ContainerDatabaseDriver
+    username: ledger
+    password: ledger
   jpa:
     hibernate:
       ddl-auto: validate

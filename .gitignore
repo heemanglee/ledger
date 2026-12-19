@@ -42,8 +42,5 @@ out/
 ### macOS ###
 .DS_Store
 
-### H2 file DB ###
-data/
-
 ### p6spy ###
 spy.log

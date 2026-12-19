@@ -19,7 +19,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * DB별 멱등성 동시성 테스트(H2 READ_COMMITTED, H2 REPEATABLE_READ, MySQL)가 함께 쓰는 준비 코드와 실행 도구.
+ * DB별 멱등성 동시성 테스트(MySQL, H2 READ_COMMITTED, H2 REPEATABLE_READ)가 함께 쓰는 준비 코드와 실행 도구.
  * 각 하위 클래스는 DB와 격리 수준만 다르고, 같은 시나리오를 실행해 결과를 비교한다.
  */
 abstract class TransferIdempotencyConcurrencyTestSupport {

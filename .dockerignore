@@ -1,0 +1,9 @@
+.git
+.gradle
+.kotlin
+build
+out
+data
+spy.log
+.idea
+.vscode

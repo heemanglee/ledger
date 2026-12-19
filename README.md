@@ -10,15 +10,25 @@ Kotlin + Spring Boot로 만드는 작은 가계부 API입니다.
 | Kotlin | 2.2.21 |
 | Java (toolchain) | 21 |
 | Gradle (Wrapper) | 9.9.4 |
+| MySQL | 8.4.13 |
 | 빌드 스크립트 | Gradle Kotlin DSL (`build.gradle.kts`) |
 
 ## 실행
 
+Docker Compose로 앱과 MySQL을 함께 실행합니다.
+
 ```bash
-./gradlew bootRun
+docker compose up --build
 ```
 
-서버는 `http://localhost:8080`에서 뜹니다.
+서버는 `http://localhost:8080`에서 뜹니다. MySQL이 healthy 상태가 된 뒤 앱이 시작되고, 스키마는 Flyway 마이그레이션(`src/main/resources/db/migration`)으로 만듭니다.
+
+앱만 로컬에서 실행하려면 MySQL만 먼저 띄웁니다.
+
+```bash
+docker compose up mysql
+./gradlew bootRun
+```
 
 ## 코드 포맷
 
@@ -39,30 +49,29 @@ git config core.hooksPath .githooks
 
 ## 테스트
 
-기본은 H2 인메모리 DB로 테스트한다.
+테스트 기본값은 운영과 같은 MySQL 8.4.13입니다. Docker를 실행한 상태에서 테스트하면 Testcontainers가 `mysql:8.4.13` 컨테이너를 띄우고, 메인 Flyway 마이그레이션을 그대로 적용합니다. H2 격리 수준 비교 테스트(READ_COMMITTED, REPEATABLE_READ)는 기본 실행에서 건너뜁니다.
 
 ```bash
 ./gradlew test
 ```
 
-MySQL로 테스트하려면 Docker를 실행한 상태에서 `testDb=mysql`을 넘긴다. `mysql` 프로필이 켜지고 Testcontainers가 `mysql:8.4.8` 컨테이너를 띄운다. 스키마는 `src/test/resources/db/migration-mysql`의 MySQL용 스크립트로 만든다.
+H2 비교 테스트를 실행하려면 `testDb=h2`를 넘깁니다. `h2` 프로필이 켜지고 H2 인메모리 DB와 테스트 전용 마이그레이션(`src/test/resources/db/migration-h2`)을 사용하며, MySQL 전용 테스트는 건너뜁니다. H2는 테스트 의존성으로만 들어 있어 운영 실행에는 포함되지 않습니다.
 
 ```bash
-./gradlew test -PtestDb=mysql
+./gradlew test -PtestDb=h2
 ```
 
-DB에 따라 동작이 다른 테스트는 `@H2Only`, `@MySqlOnly`를 붙여 해당 DB로 실행할 때만 돌게 한다. IDE에서 MySQL로 실행하려면 VM 옵션에 `-Dspring.profiles.active=mysql`을 넣는다.
+DB에 따라 동작이 다른 테스트는 `@H2Only`, `@MySqlOnly`를 붙여 해당 DB로 실행할 때만 돌게 합니다.
 
-## H2 DB 접속
-
-H2 파일 DB(`./data/ledger`)를 사용합니다. 데이터는 프로젝트 루트의 `data/` 디렉터리에 저장되어 서버를 재시작해도 유지됩니다. 서버가 실행 중일 때 H2 콘솔로 접속할 수 있습니다.
-
-1. 서버를 실행한 뒤 브라우저에서 `http://localhost:8080/h2-console` 엽니다.
-2. 로그인 화면에 다음 값을 입력하고 **Connect**를 누릅니다.
+## MySQL 접속
 
 | 항목 | 값 |
 | --- | --- |
-| Driver Class | `org.h2.Driver` |
-| JDBC URL | `jdbc:h2:file:./data/ledger` |
-| User Name | `sa` |
-| Password | (비워 둠) |
+| Host | `localhost` (compose 안에서는 `mysql`) |
+| Port | `3306` |
+| Database | `ledger` |
+| Username | `ledger` |
+| Password | `ledger` |
+| 기본 charset / collation | `utf8mb4` / `utf8mb4_0900_ai_ci` |
+
+`transactions.idempotency_key` 컬럼만 대소문자와 악센트를 구분하는 `utf8mb4_0900_as_cs` collation을 사용합니다. 데이터는 Docker 볼륨 `ledger-mysql-data`에 저장되어 컨테이너를 다시 만들어도 유지됩니다.
