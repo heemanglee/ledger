@@ -2,6 +2,7 @@ package com.example.ledger.common
 
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.MissingRequestHeaderException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
@@ -22,6 +23,16 @@ class GlobalExceptionHandler {
     fun handleTypeMismatch(e: MethodArgumentTypeMismatchException) =
         error(HttpStatus.BAD_REQUEST, "잘못된 요청 값입니다. (${e.name}: ${e.value})")
 
+    // @Valid를 붙인 요청 본문(RequestBody)이 검증에 실패했을 때
+    @ExceptionHandler(MethodArgumentNotValidException::class)
+    fun handleValidation(e: MethodArgumentNotValidException) =
+        error(
+            HttpStatus.BAD_REQUEST,
+            e.bindingResult.fieldErrors
+                .sortedWith(compareBy({ it.field }, { it.defaultMessage }))
+                .joinToString(" ") { it.defaultMessage.orEmpty() },
+        )
+
     // 필수 헤더(Idempotency-Key 등)가 없을 때
     @ExceptionHandler(MissingRequestHeaderException::class)
     fun handleMissingHeader(e: MissingRequestHeaderException) =
@@ -29,6 +40,13 @@ class GlobalExceptionHandler {
 
     @ExceptionHandler(AccountNotFoundException::class)
     fun handleNotFound(e: AccountNotFoundException) = error(HttpStatus.NOT_FOUND, e.message)
+
+    @ExceptionHandler(MemberNotFoundException::class)
+    fun handleMemberNotFound(e: MemberNotFoundException) = error(HttpStatus.NOT_FOUND, e.message)
+
+    // 이미 가입된 이메일과 충돌하므로 409. 동시 요청에서 DB unique 제약에 걸린 경우도 서비스가 이 예외로 바꿔 던진다.
+    @ExceptionHandler(DuplicateEmailException::class)
+    fun handleDuplicateEmail(e: DuplicateEmailException) = error(HttpStatus.CONFLICT, e.message)
 
     // 요청 형식은 맞지만 현재 잔액 상태와 충돌하므로 409
     @ExceptionHandler(InsufficientBalanceException::class)
