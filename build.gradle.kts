@@ -34,6 +34,10 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    // mysql 프로필 테스트: jdbc:tc: URL로 MySQL 컨테이너를 띄우고, Flyway가 MySQL 문법으로 마이그레이션한다
+    testRuntimeOnly("org.testcontainers:mysql")
+    testRuntimeOnly("com.mysql:mysql-connector-j")
+    testRuntimeOnly("org.flywaydb:flyway-mysql")
 }
 
 kotlin {
@@ -44,6 +48,11 @@ kotlin {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // 기본은 H2로 테스트한다. ./gradlew test -PtestDb=mysql 로 실행하면 mysql 프로필(MySQL 컨테이너)로 테스트한다.
+    // DB별 테스트 클래스는 이 시스템 프로퍼티를 보고 실행 여부를 정한다(@H2Only, @MySqlOnly).
+    if (project.findProperty("testDb") == "mysql") {
+        systemProperty("spring.profiles.active", "mysql")
+    }
 }
 
 spotless {

@@ -1,0 +1,13 @@
+# ./gradlew test -PtestDb=mysql 로 실행할 때 쓰는 설정이다. Docker가 실행 중이어야 한다.
+spring:
+  datasource:
+    # Testcontainers JDBC URL: 첫 커넥션을 만들 때 mysql:8.4.8 컨테이너를 띄운다.
+    # TC_DAEMON=true: 테스트 컨텍스트마다 커넥션 풀이 닫혀도 JVM이 끝날 때까지 같은 컨테이너를 유지한다.
+    url: jdbc:tc:mysql:8.4.8:///ledger_test?TC_DAEMON=true
+    driver-class-name: org.testcontainers.jdbc.ContainerDatabaseDriver
+    username: test
+    password: test
+  flyway:
+    # db/migration의 스크립트는 H2 문법(identity, timestamp with time zone)이라 MySQL에서 실행되지 않는다.
+    # 같은 스키마를 MySQL 문법으로 옮긴 테스트 전용 스크립트를 쓴다.
+    locations: classpath:db/migration-mysql

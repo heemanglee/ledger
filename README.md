@@ -39,9 +39,19 @@ git config core.hooksPath .githooks
 
 ## 테스트
 
+기본은 H2 인메모리 DB로 테스트한다.
+
 ```bash
 ./gradlew test
 ```
+
+MySQL로 테스트하려면 Docker를 실행한 상태에서 `testDb=mysql`을 넘긴다. `mysql` 프로필이 켜지고 Testcontainers가 `mysql:8.4.8` 컨테이너를 띄운다. 스키마는 `src/test/resources/db/migration-mysql`의 MySQL용 스크립트로 만든다.
+
+```bash
+./gradlew test -PtestDb=mysql
+```
+
+DB에 따라 동작이 다른 테스트는 `@H2Only`, `@MySqlOnly`를 붙여 해당 DB로 실행할 때만 돌게 한다. IDE에서 MySQL로 실행하려면 VM 옵션에 `-Dspring.profiles.active=mysql`을 넣는다.
 
 ## H2 DB 접속
 
