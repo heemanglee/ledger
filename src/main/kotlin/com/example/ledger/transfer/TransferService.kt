@@ -31,7 +31,7 @@ class TransferService(
         require(fromAccountId != toAccountId) { "같은 계좌로는 이체할 수 없습니다." }
 
         // 1. 이미 처리된 키면 락을 잡지 않고 처음 결과를 돌려준다
-        findProcessed(fromAccountId, toAccountId, amount, idempotencyKey)?.let { return it }
+        findTransferByIdempotencyKey(fromAccountId, toAccountId, amount, idempotencyKey)?.let { return it }
 
         // 2. 여러 트랜잭션이 동시에 발생할 때 데드락 방지를 위해 계좌 ID가 작은 것부터 Lock을 건다.
         // A -> B, B -> A 로 입금이 동시에 발생할 때, 출금할 계좌에 먼저 Lock을 걸면 데드락이 발생한다.
@@ -44,7 +44,7 @@ class TransferService(
         val to = if (first.id == toAccountId) first else second
 
         // 3. 락 획득 후 같은 idempotency_key 요청이 처리됐을 수 있으므로 중복 여부를 다시 확인한다
-        findProcessed(fromAccountId, toAccountId, amount, idempotencyKey)?.let { return it }
+        findTransferByIdempotencyKey(fromAccountId, toAccountId, amount, idempotencyKey)?.let { return it }
 
         // 4. 중복된 거래 이력이 없다면 이체를 진행한다
         from.withdraw(amount)
@@ -55,9 +55,13 @@ class TransferService(
         return TransferResult(transferOut, transferIn)
     }
 
-    // (from_account_id, idempotency_key)로 이미 처리된 거래 이력을 찾는다.
-    // 있으면 요청의 입금 계좌와 금액이 동일할 때만 이미 처리된 결과를 돌려주고, 다르면 409로 거절한다.
-    private fun findProcessed(
+    /**
+     * 출금 계좌와 Idempotency-Key로 이미 처리된 이체 기록을 찾는다.
+     *
+     * @return 거래 이력이 없다면 null, 동일한 요청이 처리되었다면 해당 결과
+     * @throws IdempotencyKeyConflictException Idempotency-Key로 조회된 거래 이력이 현재 요청 정보와 다를 때
+     */
+    private fun findTransferByIdempotencyKey(
         fromAccountId: Long,
         toAccountId: Long,
         amount: Long,
@@ -65,7 +69,9 @@ class TransferService(
     ): TransferResult? {
         val transferOut =
             transactionRepository.findByAccountIdAndIdempotencyKey(fromAccountId, idempotencyKey) ?: return null
-        // TRANSFER_OUT과 TRANSFER_IN은 한 트랜잭션에서 함께 저장되므로 짝이 없으면 데이터가 깨진 것이다
+
+        // type=TRANSFER_IN 레코드에만 transfer_out_id가 기록된다.
+        // TRANSFER_OUT과 TRANSFER_IN은 한 트랜잭션에서 함께 저장되므로 짝이 없으면 데이터가 깨진 것이다.
         val transferIn =
             transactionRepository.findByTransferOutId(transferOut.id!!)
                 ?: throw IllegalStateException("TRANSFER_OUT(id: ${transferOut.id})의 짝인 TRANSFER_IN이 없습니다.")
