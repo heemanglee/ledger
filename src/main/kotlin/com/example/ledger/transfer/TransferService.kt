@@ -56,7 +56,7 @@ class TransferService(
         to.deposit(amount)
 
         val transferOut = record(from, TransactionType.TRANSFER_OUT, amount, idempotencyKey = idempotencyKey)
-        val transferIn = record(to, TransactionType.TRANSFER_IN, amount, transferOutId = transferOut.id)
+        val transferIn = record(to, TransactionType.TRANSFER_IN, amount, counterpartId = transferOut.id)
         return TransferResult(transferOut, transferIn)
     }
 
@@ -75,10 +75,10 @@ class TransferService(
         val transferOut =
             transactionRepository.findByAccountIdAndIdempotencyKey(fromAccountId, idempotencyKey) ?: return null
 
-        // type=TRANSFER_IN 레코드에만 transfer_out_id가 기록된다.
+        // type=TRANSFER_IN 레코드에만 counterpart_id가 기록된다.
         // TRANSFER_OUT과 TRANSFER_IN은 한 트랜잭션에서 함께 저장되므로 짝이 없으면 데이터가 깨진 것이다.
         val transferIn =
-            transactionRepository.findByTransferOutId(transferOut.id!!)
+            transactionRepository.findByCounterpartId(transferOut.id!!)
                 ?: throw IllegalStateException("TRANSFER_OUT(id: ${transferOut.id})의 짝인 TRANSFER_IN이 없습니다.")
 
         if (transferIn.accountId != toAccountId || transferOut.amount != amount) {
@@ -95,7 +95,7 @@ class TransferService(
         type: TransactionType,
         amount: Long,
         idempotencyKey: String? = null,
-        transferOutId: Long? = null,
+        counterpartId: Long? = null,
     ): Transaction =
         transactionRepository.save(
             Transaction(
@@ -104,7 +104,7 @@ class TransferService(
                 amount = amount,
                 balanceAfter = account.balance,
                 idempotencyKey = idempotencyKey,
-                transferOutId = transferOutId,
+                counterpartId = counterpartId,
             ),
         )
 

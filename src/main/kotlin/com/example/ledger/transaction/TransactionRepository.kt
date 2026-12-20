@@ -15,5 +15,5 @@ interface TransactionRepository : JpaRepository<Transaction, Long> {
         idempotencyKey: String,
     ): Transaction?
 
-    fun findByTransferOutId(transferOutId: Long): Transaction?
+    fun findByCounterpartId(counterpartId: Long): Transaction?
 }

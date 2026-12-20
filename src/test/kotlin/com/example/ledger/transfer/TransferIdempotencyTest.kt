@@ -100,8 +100,9 @@ class TransferIdempotencyTest {
 
         // 키는 TRANSFER_OUT에만, OUT의 id는 TRANSFER_IN에만 저장된다
         val out = transactionRepository.findByAccountIdAndIdempotencyKey(a, key)!!
-        val inn = transactionRepository.findByTransferOutId(out.id!!)!!
-        assertEquals(null, out.transferOutId)
+        val inn = transactionRepository.findByCounterpartId(out.id!!)!!
+        assertEquals(null, out.counterpartId)
+        assertEquals(out.id, inn.counterpartId)
         assertEquals(null, inn.idempotencyKey)
         assertEquals(b, inn.accountId)
     }

@@ -32,6 +32,5 @@ class Transaction(
     val createdAt: Instant = Instant.now().truncatedTo(ChronoUnit.MICROS),
     // 이체 멱등성 키. TRANSFER_OUT 레코드에만 저장한다.
     val idempotencyKey: String? = null,
-    // TRANSFER_IN 레코드에만 짝이 되는 TRANSFER_OUT의 id를 저장한다.
-    val transferOutId: Long? = null,
+    val counterpartId: Long? = null,
 )
