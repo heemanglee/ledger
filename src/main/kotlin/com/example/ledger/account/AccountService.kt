@@ -2,6 +2,7 @@ package com.example.ledger.account
 
 import com.example.ledger.common.AccountNotFoundException
 import com.example.ledger.common.MemberNotFoundException
+import com.example.ledger.common.SystemAccountNotAllowedException
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionRepository
@@ -34,7 +35,7 @@ class AccountService(
     ): Transaction {
         // 비관적 락 사용 시, 트랜잭션을 사용해야 트랜잭션 종료 시 락이 반환된다.
         // 트랜잭션 없이 비관적 락 사용 시, 조회와 동시에 락을 바로 반환하므로 다른 트랜잭션에서 동일한 값을 읽는 문제 발생할 수 있다.
-        val account = findForUpdate(accountId)
+        val account = findUserAccountForUpdate(accountId)
         account.deposit(amount)
         return record(account, TransactionType.DEPOSIT, amount)
     }
@@ -44,7 +45,7 @@ class AccountService(
         accountId: Long,
         amount: Long,
     ): Transaction {
-        val account = findForUpdate(accountId)
+        val account = findUserAccountForUpdate(accountId)
         account.withdraw(amount)
         return record(account, TransactionType.WITHDRAW, amount)
     }
@@ -67,8 +68,12 @@ class AccountService(
         }
     }
 
-    private fun findForUpdate(accountId: Long): Account =
-        accountRepository.findByIdForUpdate(accountId) ?: throw AccountNotFoundException(accountId)
+    // 외부 시스템을 통한 입금과 출금은 USER 계좌에만 허용한다.
+    private fun findUserAccountForUpdate(accountId: Long): Account {
+        val account = accountRepository.findByIdForUpdate(accountId) ?: throw AccountNotFoundException(accountId)
+        if (account.isSystem) throw SystemAccountNotAllowedException(accountId)
+        return account
+    }
 
     // 잔액 변경과 거래 기록을 한 트랜잭션에서 저장한다.
     private fun record(

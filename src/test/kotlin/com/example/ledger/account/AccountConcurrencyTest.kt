@@ -2,6 +2,7 @@ package com.example.ledger.account
 
 import com.example.ledger.common.InsufficientBalanceException
 import com.example.ledger.member.MemberRepository
+import com.example.ledger.support.deleteAllUserAccounts
 import com.example.ledger.support.saveOwner
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
@@ -34,7 +35,8 @@ class AccountConcurrencyTest {
     fun cleanUp() {
         // 거래 기록이 계좌를 참조하므로 거래 → 계좌 순서로 지운다
         transactionRepository.deleteAllInBatch()
-        accountRepository.deleteAllInBatch()
+        // SYSTEM 계좌는 남기고 USER 계좌만 지운다
+        accountRepository.deleteAllUserAccounts()
         // 계좌가 회원을 참조하므로(FK) 계좌를 지운 뒤 회원을 지운다
         memberRepository.deleteAllInBatch()
     }

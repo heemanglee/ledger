@@ -13,6 +13,19 @@ class AccountTest {
     private fun member() = Member(name = "소유자", email = "owner@example.com", emailVerified = true)
 
     @Test
+    fun `주생성자로 만든 계좌는 USER 계좌다`() {
+        val account = Account(member = member())
+        assertEquals(AccountType.USER, account.type)
+        assertEquals(false, account.isSystem)
+    }
+
+    @Test
+    fun `소유 회원 없이 계좌를 만들면 거부한다`() {
+        // 주생성자는 USER 계좌 개설 전용이므로 member = null인 계좌를 코드로 만들 수 없다
+        assertFailsWith<IllegalArgumentException> { Account(member = null) }
+    }
+
+    @Test
     fun `입금하면 잔액이 늘어난다`() {
         val account = Account(member = member(), balance = 1_000)
         account.deposit(500)

@@ -3,6 +3,8 @@ package com.example.ledger.account
 import com.example.ledger.common.InsufficientBalanceException
 import com.example.ledger.member.Member
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.FetchType
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
@@ -10,21 +12,42 @@ import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 
+/**
+ * 주생성자는 USER 계좌 개설 전용이다. SYSTEM 계좌는 Flyway V5가 심은 레코드를 DB에서 로딩할 때만 존재한다.
+ *
+ * Hibernate는 Kotlin JPA 플러그인이 만든 인자 없는 생성자로 객체를 만든 뒤 DB 값으로 필드를 채운다.
+ * 이 생성자는 프로퍼티 초기값과 init 블록을 실행하지 않으므로, 로딩할 때는 init의 회원 필수 검사와
+ * type 기본값(USER)이 적용되지 않고 DB에 저장된 type과 member_id가 그대로 들어온다.
+ */
 @Entity
 @Table(name = "accounts")
 class Account(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long? = null,
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "member_id")
-    val member: Member,
+    val member: Member?,
     balance: Long = 0,
 ) {
     // 외부에서 balance를 직접 바꾸지 못하게 막고, deposit/withdraw로만 바뀌게 한다
     var balance: Long = balance
         protected set
+
+    // SYSTEM 계좌 말곤 전부다 USER 타입이어야 한다.
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    val type: AccountType = AccountType.USER
+
+    init {
+        require(member != null) { "USER 계좌는 소유 회원이 필요합니다." }
+    }
+
+    val isSystem: Boolean
+        get() = type == AccountType.SYSTEM
 
     fun deposit(amount: Long) {
         validateAmount(amount)
@@ -33,8 +56,9 @@ class Account(
 
     fun withdraw(amount: Long) {
         validateAmount(amount)
+        // SYSTEM 계좌는 음수 잔액을 허용하므로 잔액 부족 검사는 USER 계좌에만 적용한다.
         // 검사를 먼저 하고 통과할 때만 차감하므로, 예외가 나면 잔액은 그대로다
-        if (amount > balance) throw InsufficientBalanceException(balance, amount)
+        if (type == AccountType.USER && amount > balance) throw InsufficientBalanceException(balance, amount)
         balance -= amount
     }
 

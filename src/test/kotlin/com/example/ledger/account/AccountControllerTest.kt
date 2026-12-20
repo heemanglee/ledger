@@ -2,8 +2,11 @@ package com.example.ledger.account
 
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.saveOwner
+import com.example.ledger.support.systemAccount
 import com.fasterxml.jackson.databind.ObjectMapper
+import org.hamcrest.Matchers.hasKey
 import org.hamcrest.Matchers.hasSize
+import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -28,6 +31,8 @@ class AccountControllerTest {
     @Autowired lateinit var objectMapper: ObjectMapper
 
     @Autowired lateinit var memberRepository: MemberRepository
+
+    @Autowired lateinit var accountRepository: AccountRepository
 
     private val missingId = 999_999L
 
@@ -68,8 +73,19 @@ class AccountControllerTest {
         createAccountRequest("""{"memberId": $memberId}""")
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.id").isNumber)
+            .andExpect(jsonPath("$.type").value("USER"))
             .andExpect(jsonPath("$.memberId").value(memberId))
             .andExpect(jsonPath("$.balance").value(0))
+    }
+
+    @Test
+    fun `요청 본문에 type을 SYSTEM으로 넣어도 USER 계좌가 만들어진다`() {
+        // CreateAccountRequest에는 type이 없으므로 Jackson이 모르는 필드로 보고 무시한다
+        val memberId = memberRepository.saveOwner()
+        createAccountRequest("""{"memberId": $memberId, "type": "SYSTEM"}""")
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.type").value("USER"))
+            .andExpect(jsonPath("$.memberId").value(memberId))
     }
 
     @Test
@@ -167,6 +183,20 @@ class AccountControllerTest {
     }
 
     @Test
+    fun `SYSTEM 계좌를 조회하면 type은 SYSTEM, memberId는 null이다`() {
+        val systemId = accountRepository.systemAccount().id!!
+        mockMvc
+            .perform(get("/accounts/$systemId"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.id").value(systemId))
+            .andExpect(jsonPath("$.type").value("SYSTEM"))
+            // 키가 빠진 응답과 구분하려고 memberId 키가 있고 값이 null인지 함께 확인한다
+            .andExpect(jsonPath("$", hasKey("memberId")))
+            .andExpect(jsonPath("$.memberId").value(nullValue()))
+            .andExpect(jsonPath("$.balance").value(0))
+    }
+
+    @Test
     fun `없는 계좌 조회는 404`() {
         mockMvc
             .perform(get("/accounts/$missingId"))
@@ -212,6 +242,41 @@ class AccountControllerTest {
             .perform(get("/accounts/$id/transactions").param("type", "TRANSFER"))
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.message").value("잘못된 요청 값입니다. (type: TRANSFER)"))
+    }
+
+    @Test
+    fun `SYSTEM 계좌의 거래 기록도 조회할 수 있다`() {
+        val systemId = accountRepository.systemAccount().id!!
+        // 입금과 출금의 SYSTEM 상대 기록(쌍 기록)은 아직 없으므로 빈 배열이다
+        mockMvc
+            .perform(get("/accounts/$systemId/transactions"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$", hasSize<Any>(0)))
+    }
+
+    // ---- SYSTEM 계좌 입금과 출금 거절 ----
+
+    @Test
+    fun `SYSTEM 계좌에 입금하면 400이고 잔액과 거래 기록은 그대로다`() {
+        val systemId = accountRepository.systemAccount().id!!
+        deposit(systemId, 1_000)
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("시스템 계좌는 입금, 출금, 이체 대상으로 쓸 수 없습니다. (id: $systemId)"))
+
+        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(0))
+        mockMvc.perform(get("/accounts/$systemId/transactions")).andExpect(jsonPath("$", hasSize<Any>(0)))
+    }
+
+    @Test
+    fun `SYSTEM 계좌에서 출금하면 400이고 잔액과 거래 기록은 그대로다`() {
+        val systemId = accountRepository.systemAccount().id!!
+        withdraw(systemId, 1_000)
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("시스템 계좌는 입금, 출금, 이체 대상으로 쓸 수 없습니다. (id: $systemId)"))
+
+        // SYSTEM 계좌는 도메인 출금에서 음수 잔액을 허용하지만, API에서 거절되므로 잔액은 0 그대로다
+        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(0))
+        mockMvc.perform(get("/accounts/$systemId/transactions")).andExpect(jsonPath("$", hasSize<Any>(0)))
     }
 
     @Test

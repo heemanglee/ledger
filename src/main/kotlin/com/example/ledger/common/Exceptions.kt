@@ -20,3 +20,8 @@ class DuplicateEmailException(
 class IdempotencyKeyConflictException(
     idempotencyKey: String,
 ) : RuntimeException("같은 Idempotency-Key로 다른 이체 요청이 이미 처리되었습니다. (key: $idempotencyKey)")
+
+// SYSTEM 계좌는 조회만 허용하고, 외부 시스템으로 입금, 출금, 이체 대상으로는 쓸 수 없다.
+class SystemAccountNotAllowedException(
+    accountId: Long,
+) : RuntimeException("시스템 계좌는 입금, 출금, 이체 대상으로 쓸 수 없습니다. (id: $accountId)")

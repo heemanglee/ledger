@@ -3,6 +3,7 @@ package com.example.ledger.transfer
 import com.example.ledger.account.AccountRepository
 import com.example.ledger.account.AccountService
 import com.example.ledger.member.MemberRepository
+import com.example.ledger.support.deleteAllUserAccounts
 import com.example.ledger.support.saveOwner
 import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionRepository
@@ -36,7 +37,8 @@ class TransferRollbackTest {
     @AfterEach
     fun cleanUp() {
         transactionRepository.deleteAllInBatch()
-        accountRepository.deleteAllInBatch()
+        // SYSTEM 계좌는 남기고 USER 계좌만 지운다
+        accountRepository.deleteAllUserAccounts()
         // 계좌가 회원을 참조하므로(FK) 계좌를 지운 뒤 회원을 지운다
         memberRepository.deleteAllInBatch()
     }

@@ -4,6 +4,7 @@ import com.example.ledger.account.Account
 import com.example.ledger.account.AccountRepository
 import com.example.ledger.common.AccountNotFoundException
 import com.example.ledger.common.IdempotencyKeyConflictException
+import com.example.ledger.common.SystemAccountNotAllowedException
 import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
@@ -46,7 +47,11 @@ class TransferService(
         // 3. 락 획득 후 같은 idempotency_key 요청이 처리됐을 수 있으므로 중복 여부를 다시 확인한다
         findTransferByIdempotencyKey(fromAccountId, toAccountId, amount, idempotencyKey)?.let { return it }
 
-        // 4. 중복된 거래 이력이 없다면 이체를 진행한다
+        // 4. 외부 시스템을 통한 이체는 USER 계좌끼리만 허용한다.
+        if (from.isSystem) throw SystemAccountNotAllowedException(fromAccountId)
+        if (to.isSystem) throw SystemAccountNotAllowedException(toAccountId)
+
+        // 5. 중복된 거래 이력이 없다면 이체를 진행한다
         from.withdraw(amount)
         to.deposit(amount)
 

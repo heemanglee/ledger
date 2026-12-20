@@ -63,11 +63,13 @@ data class AmountRequest(
 
 data class AccountResponse(
     val id: Long,
-    val memberId: Long,
+    val type: AccountType,
+    // SYSTEM 계좌는 소유 회원이 없으므로 null이다.
+    val memberId: Long?,
     val balance: Long,
 ) {
     companion object {
-        fun from(account: Account) = AccountResponse(account.id!!, account.member.id!!, account.balance)
+        fun from(account: Account) = AccountResponse(account.id!!, account.type, account.member?.id, account.balance)
     }
 }
 

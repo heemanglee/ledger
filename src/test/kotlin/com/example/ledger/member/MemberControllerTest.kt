@@ -1,7 +1,9 @@
 package com.example.ledger.member
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import org.hamcrest.Matchers.everyItem
 import org.hamcrest.Matchers.hasSize
+import org.hamcrest.Matchers.`is`
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -167,7 +169,9 @@ class MemberControllerTest {
         mockMvc
             .perform(get("/members/$owner/accounts"))
             .andExpect(status().isOk)
+            // SYSTEM 계좌는 소유 회원이 없으므로 목록에 섞이지 않는다
             .andExpect(jsonPath("$", hasSize<Any>(2)))
+            .andExpect(jsonPath("$[*].type").value(everyItem(`is`("USER"))))
             .andExpect(jsonPath("$[0].id").value(first))
             .andExpect(jsonPath("$[0].memberId").value(owner))
             .andExpect(jsonPath("$[0].balance").value(0))
