@@ -2,6 +2,8 @@ package com.example.ledger.transfer
 
 import com.example.ledger.account.AccountRepository
 import com.example.ledger.account.AccountService
+import com.example.ledger.member.MemberRepository
+import com.example.ledger.support.saveOwner
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
 import org.junit.jupiter.api.AfterEach
@@ -24,18 +26,22 @@ class TransferConcurrencyTest {
 
     @Autowired lateinit var accountRepository: AccountRepository
 
+    @Autowired lateinit var memberRepository: MemberRepository
+
     @Autowired lateinit var transactionRepository: TransactionRepository
 
     @AfterEach
     fun cleanUp() {
         transactionRepository.deleteAllInBatch()
         accountRepository.deleteAllInBatch()
+        // 계좌가 회원을 참조하므로(FK) 계좌를 지운 뒤 회원을 지운다
+        memberRepository.deleteAllInBatch()
     }
 
     @Test
     fun `A에서 B, B에서 A 이체를 동시에 실행해도 데드락 없이 끝나고 잔액 합이 유지된다`() {
-        val a = accountService.create().id!!
-        val b = accountService.create().id!!
+        val a = accountService.create(memberRepository.saveOwner()).id!!
+        val b = accountService.create(memberRepository.saveOwner()).id!!
         accountService.deposit(a, 100_000)
         accountService.deposit(b, 100_000)
 

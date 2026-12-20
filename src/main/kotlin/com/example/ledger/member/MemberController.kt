@@ -1,5 +1,7 @@
 package com.example.ledger.member
 
+import com.example.ledger.account.AccountResponse
+import com.example.ledger.account.AccountService
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Pattern
@@ -17,6 +19,7 @@ import java.time.Instant
 @RequestMapping("/members")
 class MemberController(
     private val memberService: MemberService,
+    private val accountService: AccountService,
 ) {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -28,6 +31,11 @@ class MemberController(
     fun get(
         @PathVariable id: Long,
     ): MemberResponse = MemberResponse.from(memberService.getMember(id))
+
+    @GetMapping("/{id}/accounts")
+    fun accounts(
+        @PathVariable id: Long,
+    ): List<AccountResponse> = accountService.getAccountsOfMember(id).map { AccountResponse.from(it) }
 }
 
 data class CreateMemberRequest(

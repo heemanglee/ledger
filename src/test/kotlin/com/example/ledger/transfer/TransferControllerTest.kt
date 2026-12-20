@@ -1,5 +1,7 @@
 package com.example.ledger.transfer
 
+import com.example.ledger.member.MemberRepository
+import com.example.ledger.support.saveOwner
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.hamcrest.Matchers.hasSize
 import org.junit.jupiter.api.Test
@@ -23,13 +25,18 @@ class TransferControllerTest {
 
     @Autowired lateinit var objectMapper: ObjectMapper
 
+    @Autowired lateinit var memberRepository: MemberRepository
+
     private val missingId = 999_999L
 
     private fun createAccount(initialBalance: Long = 0): Long {
         val body =
             mockMvc
-                .perform(post("/accounts"))
-                .andExpect(status().isCreated)
+                .perform(
+                    post("/accounts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""{"memberId": ${memberRepository.saveOwner()}}"""),
+                ).andExpect(status().isCreated)
                 .andReturn()
                 .response.contentAsString
         val id = objectMapper.readTree(body)["id"].asLong()

@@ -2,6 +2,8 @@ package com.example.ledger.transfer
 
 import com.example.ledger.account.AccountRepository
 import com.example.ledger.account.AccountService
+import com.example.ledger.member.MemberRepository
+import com.example.ledger.support.saveOwner
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -31,16 +33,20 @@ class TransferIdempotencyTest {
 
     @Autowired lateinit var accountRepository: AccountRepository
 
+    @Autowired lateinit var memberRepository: MemberRepository
+
     @Autowired lateinit var transactionRepository: TransactionRepository
 
     @AfterEach
     fun cleanUp() {
         transactionRepository.deleteAllInBatch()
         accountRepository.deleteAllInBatch()
+        // 계좌가 회원을 참조하므로(FK) 계좌를 지운 뒤 회원을 지운다
+        memberRepository.deleteAllInBatch()
     }
 
     private fun createAccount(initialBalance: Long = 0): Long {
-        val id = accountService.create().id!!
+        val id = accountService.create(memberRepository.saveOwner()).id!!
         if (initialBalance > 0) accountService.deposit(id, initialBalance)
         return id
     }

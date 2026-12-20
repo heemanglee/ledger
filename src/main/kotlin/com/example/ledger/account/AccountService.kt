@@ -1,6 +1,8 @@
 package com.example.ledger.account
 
 import com.example.ledger.common.AccountNotFoundException
+import com.example.ledger.common.MemberNotFoundException
+import com.example.ledger.member.MemberRepository
 import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
@@ -11,9 +13,19 @@ import org.springframework.transaction.annotation.Transactional
 class AccountService(
     private val accountRepository: AccountRepository,
     private val transactionRepository: TransactionRepository,
+    private val memberRepository: MemberRepository,
 ) {
     @Transactional
-    fun create(): Account = accountRepository.save(Account())
+    fun create(memberId: Long): Account {
+        if (!memberRepository.existsById(memberId)) throw MemberNotFoundException(memberId)
+        return accountRepository.save(Account(memberId = memberId))
+    }
+
+    @Transactional(readOnly = true)
+    fun getAccountsOfMember(memberId: Long): List<Account> {
+        if (!memberRepository.existsById(memberId)) throw MemberNotFoundException(memberId)
+        return accountRepository.findByMemberIdOrderByIdAsc(memberId)
+    }
 
     @Transactional
     fun deposit(

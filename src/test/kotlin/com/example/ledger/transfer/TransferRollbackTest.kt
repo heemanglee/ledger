@@ -2,6 +2,8 @@ package com.example.ledger.transfer
 
 import com.example.ledger.account.AccountRepository
 import com.example.ledger.account.AccountService
+import com.example.ledger.member.MemberRepository
+import com.example.ledger.support.saveOwner
 import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
@@ -26,6 +28,8 @@ class TransferRollbackTest {
 
     @Autowired lateinit var accountRepository: AccountRepository
 
+    @Autowired lateinit var memberRepository: MemberRepository
+
     // 실제 저장은 그대로 하되 TRANSFER_IN 저장에서만 예외를 던지도록 spy로 감싼다
     @MockitoSpyBean lateinit var transactionRepository: TransactionRepository
 
@@ -33,12 +37,14 @@ class TransferRollbackTest {
     fun cleanUp() {
         transactionRepository.deleteAllInBatch()
         accountRepository.deleteAllInBatch()
+        // 계좌가 회원을 참조하므로(FK) 계좌를 지운 뒤 회원을 지운다
+        memberRepository.deleteAllInBatch()
     }
 
     @Test
     fun `TRANSFER_IN 기록 저장이 실패하면 출금과 입금, TRANSFER_OUT 기록까지 모두 롤백된다`() {
-        val a = accountService.create().id!!
-        val b = accountService.create().id!!
+        val a = accountService.create(memberRepository.saveOwner()).id!!
+        val b = accountService.create(memberRepository.saveOwner()).id!!
         accountService.deposit(a, 10_000)
 
         // 리포지토리는 인터페이스 프록시라 callRealMethod()를 쓸 수 없다.

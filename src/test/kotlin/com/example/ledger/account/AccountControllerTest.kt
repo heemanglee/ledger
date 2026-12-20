@@ -1,5 +1,7 @@
 package com.example.ledger.account
 
+import com.example.ledger.member.MemberRepository
+import com.example.ledger.support.saveOwner
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.hamcrest.Matchers.hasSize
 import org.junit.jupiter.api.Test
@@ -25,14 +27,19 @@ class AccountControllerTest {
 
     @Autowired lateinit var objectMapper: ObjectMapper
 
+    @Autowired lateinit var memberRepository: MemberRepository
+
     private val missingId = 999_999L
 
     // 각 테스트가 독립적으로 계좌를 만든다. 다른 테스트가 만든 id에 기대지 않기 위해서다.
     private fun createAccount(): Long {
         val body =
             mockMvc
-                .perform(post("/accounts"))
-                .andExpect(status().isCreated)
+                .perform(
+                    post("/accounts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""{"memberId": ${memberRepository.saveOwner()}}"""),
+                ).andExpect(status().isCreated)
                 .andReturn()
                 .response.contentAsString
         return objectMapper.readTree(body)["id"].asLong()
@@ -52,13 +59,31 @@ class AccountControllerTest {
 
     // ---- 계좌 생성 ----
 
+    private fun createAccountRequest(body: String) =
+        mockMvc.perform(post("/accounts").contentType(MediaType.APPLICATION_JSON).content(body))
+
     @Test
-    fun `계좌를 생성하면 상태 코드 201과 잔액 0을 돌려준다`() {
-        mockMvc
-            .perform(post("/accounts"))
+    fun `계좌를 생성하면 상태 코드 201과 소유 회원 id, 잔액 0을 돌려준다`() {
+        val memberId = memberRepository.saveOwner()
+        createAccountRequest("""{"memberId": $memberId}""")
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.id").isNumber)
+            .andExpect(jsonPath("$.memberId").value(memberId))
             .andExpect(jsonPath("$.balance").value(0))
+    }
+
+    @Test
+    fun `memberId 없이 계좌를 생성하면 400`() {
+        createAccountRequest("{}")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("회원 id는 필수입니다."))
+    }
+
+    @Test
+    fun `없는 회원으로 계좌를 생성하면 404`() {
+        createAccountRequest("""{"memberId": $missingId}""")
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.message").value("회원을 찾을 수 없습니다. (id: $missingId)"))
     }
 
     // ---- 입금 ----
@@ -137,6 +162,7 @@ class AccountControllerTest {
             .perform(get("/accounts/$id"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.id").value(id))
+            .andExpect(jsonPath("$.memberId").isNumber)
             .andExpect(jsonPath("$.balance").value(5_000))
     }
 

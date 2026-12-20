@@ -2,6 +2,8 @@ package com.example.ledger.account
 
 import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionType
+import jakarta.validation.Valid
+import jakarta.validation.constraints.NotNull
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -20,7 +22,9 @@ class AccountController(
 ) {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    fun create(): AccountResponse = AccountResponse.from(accountService.create())
+    fun create(
+        @Valid @RequestBody request: CreateAccountRequest,
+    ): AccountResponse = AccountResponse.from(accountService.create(request.memberId!!))
 
     @GetMapping("/{id}")
     fun get(
@@ -48,16 +52,22 @@ class AccountController(
     ): TransactionResponse = TransactionResponse.from(accountService.withdraw(id, request.amount))
 }
 
+data class CreateAccountRequest(
+    @field:NotNull(message = "회원 id는 필수입니다.")
+    val memberId: Long?,
+)
+
 data class AmountRequest(
     val amount: Long,
 )
 
 data class AccountResponse(
     val id: Long,
+    val memberId: Long,
     val balance: Long,
 ) {
     companion object {
-        fun from(account: Account) = AccountResponse(account.id!!, account.balance)
+        fun from(account: Account) = AccountResponse(account.id!!, account.memberId, account.balance)
     }
 }
 

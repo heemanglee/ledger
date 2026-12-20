@@ -1,6 +1,8 @@
 package com.example.ledger.account
 
 import com.example.ledger.common.InsufficientBalanceException
+import com.example.ledger.member.MemberRepository
+import com.example.ledger.support.saveOwner
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
 import org.junit.jupiter.api.AfterEach
@@ -24,6 +26,8 @@ class AccountConcurrencyTest {
 
     @Autowired lateinit var accountRepository: AccountRepository
 
+    @Autowired lateinit var memberRepository: MemberRepository
+
     @Autowired lateinit var transactionRepository: TransactionRepository
 
     @AfterEach
@@ -31,11 +35,13 @@ class AccountConcurrencyTest {
         // 거래 기록이 계좌를 참조하므로 거래 → 계좌 순서로 지운다
         transactionRepository.deleteAllInBatch()
         accountRepository.deleteAllInBatch()
+        // 계좌가 회원을 참조하므로(FK) 계좌를 지운 뒤 회원을 지운다
+        memberRepository.deleteAllInBatch()
     }
 
     @Test
     fun `잔액 10,000원 계좌에 1,000원 출금 20건을 동시에 요청하면 10건만 성공한다`() {
-        val accountId = accountService.create().id!!
+        val accountId = accountService.create(memberRepository.saveOwner()).id!!
         accountService.deposit(accountId, 10_000)
 
         val threadCount = 20

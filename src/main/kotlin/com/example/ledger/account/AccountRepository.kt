@@ -9,4 +9,6 @@ interface AccountRepository : JpaRepository<Account, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Account a where a.id = :id")
     fun findByIdForUpdate(id: Long): Account?
+
+    fun findByMemberIdOrderByIdAsc(memberId: Long): List<Account>
 }

@@ -1,6 +1,7 @@
 package com.example.ledger.member
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import org.hamcrest.Matchers.hasSize
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -34,6 +35,26 @@ class MemberControllerTest {
         name: String?,
         email: String?,
     ) = mockMvc.perform(post("/members").contentType(MediaType.APPLICATION_JSON).content(body(name, email)))
+
+    private fun createMemberId(email: String): Long {
+        val body =
+            createMember("홍길동", email)
+                .andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
+        return objectMapper.readTree(body)["id"].asLong()
+    }
+
+    private fun createAccount(memberId: Long): Long {
+        val body =
+            mockMvc
+                .perform(
+                    post("/accounts").contentType(MediaType.APPLICATION_JSON).content("""{"memberId": $memberId}"""),
+                ).andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
+        return objectMapper.readTree(body)["id"].asLong()
+    }
 
     // ---- 회원 생성 ----
 
@@ -129,6 +150,45 @@ class MemberControllerTest {
     fun `없는 회원을 조회하면 404`() {
         mockMvc
             .perform(get("/members/$missingId"))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.message").value("회원을 찾을 수 없습니다. (id: $missingId)"))
+    }
+
+    // ---- 회원의 계좌 목록 조회 ----
+
+    @Test
+    fun `회원의 계좌 목록은 그 회원의 계좌만 id 오름차순으로 돌려준다`() {
+        val owner = createMemberId("owner@example.com")
+        val other = createMemberId("other@example.com")
+        val first = createAccount(owner)
+        createAccount(other)
+        val second = createAccount(owner)
+
+        mockMvc
+            .perform(get("/members/$owner/accounts"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$", hasSize<Any>(2)))
+            .andExpect(jsonPath("$[0].id").value(first))
+            .andExpect(jsonPath("$[0].memberId").value(owner))
+            .andExpect(jsonPath("$[0].balance").value(0))
+            .andExpect(jsonPath("$[1].id").value(second))
+            .andExpect(jsonPath("$[1].memberId").value(owner))
+    }
+
+    @Test
+    fun `계좌가 없는 회원의 계좌 목록은 빈 배열`() {
+        val id = createMemberId("no-account@example.com")
+
+        mockMvc
+            .perform(get("/members/$id/accounts"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$", hasSize<Any>(0)))
+    }
+
+    @Test
+    fun `없는 회원의 계좌 목록을 조회하면 404`() {
+        mockMvc
+            .perform(get("/members/$missingId/accounts"))
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.message").value("회원을 찾을 수 없습니다. (id: $missingId)"))
     }
