@@ -1,6 +1,5 @@
 package com.example.ledger.transfer
 
-import com.example.ledger.support.MySqlOnly
 import com.example.ledger.transaction.TransactionType
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -18,7 +17,6 @@ import kotlin.test.assertTrue
  * SELECT ... FOR UPDATE는 잠금 읽기라서 락을 기다린 뒤 최신 커밋 버전을 읽고 진행한다.
  * 그래서 늦게 들어온 요청은 TRANSFER_OUT을 저장하는 save()에서 유니크 제약 위반으로 실패한다.
  */
-@MySqlOnly
 @SpringBootTest
 class TransferIdempotencyConcurrencyMySqlTest : TransferIdempotencyConcurrencyTestSupport() {
     @Test

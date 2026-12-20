@@ -39,8 +39,6 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     // 테스트 기본값은 운영과 같은 MySQL 8.4.13이다. jdbc:tc: URL이 Testcontainers로 컨테이너를 띄운다.
     testRuntimeOnly("org.testcontainers:mysql")
-    // H2는 운영에 넣지 않는다. 격리 수준 비교 테스트(READ_COMMITTED, REPEATABLE_READ)를 h2 프로필로 돌릴 때만 쓴다.
-    testRuntimeOnly("com.h2database:h2")
 }
 
 kotlin {
@@ -56,12 +54,7 @@ allOpen {
 
 tasks.withType<Test> {
     useJUnitPlatform()
-    // 기본은 MySQL(Testcontainers 8.4.13)로 테스트한다. Docker가 실행 중이어야 한다.
-    // ./gradlew test -PtestDb=h2 로 실행하면 h2 프로필(H2 인메모리)로 테스트한다.
-    // DB별 테스트 클래스는 이 시스템 프로퍼티를 보고 실행 여부를 정한다(@H2Only, @MySqlOnly).
-    if (project.findProperty("testDb") == "h2") {
-        systemProperty("spring.profiles.active", "h2")
-    }
+    // MySQL(Testcontainers 8.4.13)로 테스트한다. Docker가 실행 중이어야 한다.
 }
 
 spotless {

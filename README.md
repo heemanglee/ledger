@@ -49,19 +49,11 @@ git config core.hooksPath .githooks
 
 ## 테스트
 
-테스트 기본값은 운영과 같은 MySQL 8.4.13입니다. Docker를 실행한 상태에서 테스트하면 Testcontainers가 `mysql:8.4.13` 컨테이너를 띄우고, 메인 Flyway 마이그레이션을 그대로 적용합니다. H2 격리 수준 비교 테스트(READ_COMMITTED, REPEATABLE_READ)는 기본 실행에서 건너뜁니다.
+테스트 기본값은 운영과 같은 MySQL 8.4.13입니다. Docker를 실행한 상태에서 테스트하면 Testcontainers가 `mysql:8.4.13` 컨테이너를 띄우고, 메인 Flyway 마이그레이션을 그대로 적용합니다.
 
 ```bash
 ./gradlew test
 ```
-
-H2 비교 테스트를 실행하려면 `testDb=h2`를 넘깁니다. `h2` 프로필이 켜지고 H2 인메모리 DB와 테스트 전용 마이그레이션(`src/test/resources/db/migration-h2`)을 사용하며, MySQL 전용 테스트는 건너뜁니다. H2는 테스트 의존성으로만 들어 있어 운영 실행에는 포함되지 않습니다.
-
-```bash
-./gradlew test -PtestDb=h2
-```
-
-DB에 따라 동작이 다른 테스트는 `@H2Only`, `@MySqlOnly`를 붙여 해당 DB로 실행할 때만 돌게 합니다.
 
 ## MySQL 접속
 

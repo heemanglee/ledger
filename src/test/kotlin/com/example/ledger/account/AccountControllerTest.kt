@@ -17,7 +17,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 
 // @WebMvcTest + Mock 서비스 대신 @SpringBootTest를 쓴다.
-// 컨트롤러 → 서비스 → JPA → H2까지 실제로 거쳐서, 예외 매핑(409/404/400)과 저장 결과를 함께 검증하려는 목적이다.
+// 컨트롤러 → 서비스 → JPA → MySQL까지 실제로 거쳐서, 예외 매핑(409/404/400)과 저장 결과를 함께 검증하려는 목적이다.
 // MockMvc 요청은 테스트와 같은 스레드에서 실행되므로 @Transactional 롤백으로 테스트 간 데이터가 정리된다.
 @SpringBootTest
 @AutoConfigureMockMvc
