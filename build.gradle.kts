@@ -49,6 +49,11 @@ kotlin {
     }
 }
 
+// 지연 로딩 사용하기 위해선 프록시 클래스가 엔티티 클래스를 상속할 수 있어야 하므로, final -> open으로 변경한다.
+allOpen {
+    annotation("jakarta.persistence.Entity")
+}
+
 tasks.withType<Test> {
     useJUnitPlatform()
     // 기본은 MySQL(Testcontainers 8.4.13)로 테스트한다. Docker가 실행 중이어야 한다.

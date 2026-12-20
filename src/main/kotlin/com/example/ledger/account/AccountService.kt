@@ -17,8 +17,8 @@ class AccountService(
 ) {
     @Transactional
     fun create(memberId: Long): Account {
-        if (!memberRepository.existsById(memberId)) throw MemberNotFoundException(memberId)
-        return accountRepository.save(Account(memberId = memberId))
+        val member = memberRepository.findById(memberId).orElseThrow { MemberNotFoundException(memberId) }
+        return accountRepository.save(Account(member = member))
     }
 
     @Transactional(readOnly = true)

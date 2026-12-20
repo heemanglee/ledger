@@ -1,10 +1,14 @@
 package com.example.ledger.account
 
 import com.example.ledger.common.InsufficientBalanceException
+import com.example.ledger.member.Member
 import jakarta.persistence.Entity
+import jakarta.persistence.FetchType
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
+import jakarta.persistence.JoinColumn
+import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 
 @Entity
@@ -13,7 +17,9 @@ class Account(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long? = null,
-    val memberId: Long,
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "member_id")
+    val member: Member,
     balance: Long = 0,
 ) {
     // 외부에서 balance를 직접 바꾸지 못하게 막고, deposit/withdraw로만 바뀌게 한다

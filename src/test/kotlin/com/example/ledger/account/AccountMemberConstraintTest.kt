@@ -1,5 +1,6 @@
 package com.example.ledger.account
 
+import com.example.ledger.member.MemberRepository
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -13,10 +14,12 @@ import kotlin.test.assertFailsWith
 class AccountMemberConstraintTest {
     @Autowired lateinit var accountRepository: AccountRepository
 
+    @Autowired lateinit var memberRepository: MemberRepository
+
     @Test
     fun `없는 회원 id로 계좌를 저장하면 FK 제약에 걸린다`() {
         assertFailsWith<DataIntegrityViolationException> {
-            accountRepository.saveAndFlush(Account(memberId = 999_999L))
+            accountRepository.saveAndFlush(Account(member = memberRepository.getReferenceById(999_999L)))
         }
     }
 }

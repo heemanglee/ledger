@@ -67,7 +67,7 @@ data class AccountResponse(
     val balance: Long,
 ) {
     companion object {
-        fun from(account: Account) = AccountResponse(account.id!!, account.memberId, account.balance)
+        fun from(account: Account) = AccountResponse(account.id!!, account.member.id!!, account.balance)
     }
 }
 
