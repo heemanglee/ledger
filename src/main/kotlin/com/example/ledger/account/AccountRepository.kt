@@ -10,5 +10,6 @@ interface AccountRepository : JpaRepository<Account, Long> {
     @Query("select a from Account a where a.id = :id")
     fun findByIdForUpdate(id: Long): Account?
 
+    @Query("select a from Account a where a.member.id = :memberId order by a.id asc")
     fun findByMemberIdOrderByIdAsc(memberId: Long): List<Account>
 }
