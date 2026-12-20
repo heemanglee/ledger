@@ -1,6 +1,7 @@
 package com.example.ledger.transfer
 
 import com.example.ledger.account.TransactionResponse
+import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -29,8 +30,6 @@ class TransferController(
         )
     }
 }
-
-const val IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
 
 data class TransferRequest(
     val fromAccountId: Long,

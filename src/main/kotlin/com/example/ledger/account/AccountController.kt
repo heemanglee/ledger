@@ -1,5 +1,6 @@
 package com.example.ledger.account
 
+import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
 import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionType
 import jakarta.validation.Valid
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
@@ -41,8 +43,9 @@ class AccountController(
     @ResponseStatus(HttpStatus.CREATED)
     fun deposit(
         @PathVariable id: Long,
+        @RequestHeader(IDEMPOTENCY_KEY_HEADER) idempotencyKey: String,
         @RequestBody request: AmountRequest,
-    ): TransactionResponse = TransactionResponse.from(accountService.deposit(id, request.amount))
+    ): TransactionResponse = TransactionResponse.from(accountService.deposit(id, request.amount, idempotencyKey))
 
     @PostMapping("/{id}/withdraw")
     @ResponseStatus(HttpStatus.CREATED)

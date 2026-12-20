@@ -1,5 +1,6 @@
 package com.example.ledger.transfer
 
+import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.saveOwner
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -45,7 +46,9 @@ class TransferControllerTest {
                 .perform(
                     post(
                         "/accounts/$id/deposit",
-                    ).contentType(MediaType.APPLICATION_JSON).content("""{"amount": $initialBalance}"""),
+                    ).contentType(MediaType.APPLICATION_JSON)
+                        .header(IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString())
+                        .content("""{"amount": $initialBalance}"""),
                 ).andExpect(status().isCreated)
         }
         return id

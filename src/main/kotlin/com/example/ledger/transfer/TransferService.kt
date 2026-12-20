@@ -5,6 +5,7 @@ import com.example.ledger.account.AccountRepository
 import com.example.ledger.common.AccountNotFoundException
 import com.example.ledger.common.IdempotencyKeyConflictException
 import com.example.ledger.common.SystemAccountNotAllowedException
+import com.example.ledger.common.validateIdempotencyKey
 import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
@@ -23,11 +24,7 @@ class TransferService(
         amount: Long,
         idempotencyKey: String,
     ): TransferResult {
-        require(idempotencyKey.isNotBlank()) { "Idempotency-Key는 필수 값입니다." }
-        // transactions.idempotency_key 컬럼은 varchar(255)이다
-        require(idempotencyKey.length <= MAX_IDEMPOTENCY_KEY_LENGTH) {
-            "Idempotency-Key는 ${MAX_IDEMPOTENCY_KEY_LENGTH}자 이하여야 합니다."
-        }
+        validateIdempotencyKey(idempotencyKey)
         // 같은 계좌 이체는 잔액이 그대로인데 거래 기록만 2건 생기므로 락을 잡기 전에 거절한다.
         require(fromAccountId != toAccountId) { "같은 계좌로는 이체할 수 없습니다." }
 
@@ -75,6 +72,9 @@ class TransferService(
         val transferOut =
             transactionRepository.findByAccountIdAndIdempotencyKey(fromAccountId, idempotencyKey) ?: return null
 
+        // 같은 계좌에서 입금에 쓴 키(DEPOSIT)로도 찾아진다. 짝인 TRANSFER_IN이 없으므로 아래 검사 전에 충돌로 거절한다.
+        if (transferOut.type != TransactionType.TRANSFER_OUT) throw IdempotencyKeyConflictException(idempotencyKey)
+
         // type=TRANSFER_IN 레코드에만 counterpart_id가 기록된다.
         // TRANSFER_OUT과 TRANSFER_IN은 한 트랜잭션에서 함께 저장되므로 짝이 없으면 데이터가 깨진 것이다.
         val transferIn =
@@ -107,10 +107,6 @@ class TransferService(
                 counterpartId = counterpartId,
             ),
         )
-
-    companion object {
-        const val MAX_IDEMPOTENCY_KEY_LENGTH = 255
-    }
 }
 
 data class TransferResult(

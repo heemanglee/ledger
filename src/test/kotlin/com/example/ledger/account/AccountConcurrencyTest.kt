@@ -3,13 +3,20 @@ package com.example.ledger.account
 import com.example.ledger.common.InsufficientBalanceException
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.deleteAllUserAccounts
+import com.example.ledger.support.newIdempotencyKey
+import com.example.ledger.support.resetSystemAccountBalance
 import com.example.ledger.support.saveOwner
+import com.example.ledger.support.systemAccount
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
+import com.example.ledger.transfer.TransferService
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.jdbc.core.JdbcTemplate
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -31,12 +38,16 @@ class AccountConcurrencyTest {
 
     @Autowired lateinit var transactionRepository: TransactionRepository
 
+    @Autowired lateinit var jdbcTemplate: JdbcTemplate
+
     @AfterEach
     fun cleanUp() {
         // 거래 기록이 계좌를 참조하므로 거래 → 계좌 순서로 지운다
         transactionRepository.deleteAllInBatch()
         // SYSTEM 계좌는 남기고 USER 계좌만 지운다
         accountRepository.deleteAllUserAccounts()
+        // 입금으로 바뀐 SYSTEM 잔액을 되돌린다
+        jdbcTemplate.resetSystemAccountBalance()
         // 계좌가 회원을 참조하므로(FK) 계좌를 지운 뒤 회원을 지운다
         memberRepository.deleteAllInBatch()
     }
@@ -44,7 +55,7 @@ class AccountConcurrencyTest {
     @Test
     fun `잔액 10,000원 계좌에 1,000원 출금 20건을 동시에 요청하면 10건만 성공한다`() {
         val accountId = accountService.create(memberRepository.saveOwner()).id!!
-        accountService.deposit(accountId, 10_000)
+        accountService.deposit(accountId, 10_000, newIdempotencyKey())
 
         val threadCount = 20
         val executor = Executors.newFixedThreadPool(threadCount)
@@ -98,5 +109,88 @@ class AccountConcurrencyTest {
                     TransactionType.WITHDRAW,
                 ).size,
         )
+    }
+
+    @Autowired lateinit var transferService: TransferService
+
+    // 작업을 동시에 시작시키고, 끝까지 기다린 뒤 작업별 예외를 돌려준다(성공한 작업은 null).
+    private fun runConcurrently(tasks: List<() -> Any?>): List<Throwable?> {
+        val executor = Executors.newFixedThreadPool(tasks.size)
+        val ready = CountDownLatch(tasks.size)
+        val start = CountDownLatch(1)
+        val futures =
+            tasks.map { task ->
+                executor.submit<Throwable?> {
+                    ready.countDown()
+                    start.await()
+                    runCatching(task).exceptionOrNull()
+                }
+            }
+        ready.await()
+        start.countDown()
+        // 데드락 등으로 끝나지 않으면 테스트가 걸려 있지 않고 실패하게 한다
+        val errors = futures.map { it.get(30, TimeUnit.SECONDS) }
+        executor.shutdown()
+        return errors
+    }
+
+    @Test
+    fun `여러 계좌의 입금과 그 계좌 사이의 이체를 동시에 실행해도 데드락 없이 끝나고 원장 합계가 0이다`() {
+        val a = accountService.create(memberRepository.saveOwner()).id!!
+        val b = accountService.create(memberRepository.saveOwner()).id!!
+        val c = accountService.create(memberRepository.saveOwner()).id!!
+        val systemId = accountRepository.systemAccount().id!!
+
+        // 입금은 USER → SYSTEM, 이체는 id가 작은 USER → 큰 USER 순서로 잠근다.
+        // SYSTEM을 잡은 트랜잭션은 다른 락을 기다리지 않으므로, 이체가 잡은 USER 락과 엮여도 순환 대기가 생기지 않는다.
+        val deposits =
+            listOf(a, b, c).flatMap { id ->
+                List(10) { { accountService.deposit(id, 1_000, newIdempotencyKey()) } }
+            }
+        val transfers =
+            List(10) { i ->
+                val (from, to) = if (i % 2 == 0) a to b else b to a
+                { transferService.transfer(from, to, 100, newIdempotencyKey()) }
+            }
+        val errors = runConcurrently(deposits + transfers)
+
+        // 이체는 입금보다 먼저 실행되면 잔액 부족으로 실패할 수 있다. 그 외의 예외(데드락 등)는 없어야 한다.
+        val unexpected = errors.filterNotNull().filter { it !is InsufficientBalanceException }
+        assertEquals(emptyList(), unexpected)
+        assertEquals(0, errors.take(deposits.size).count { it != null }, "입금은 모두 성공해야 합니다")
+
+        val balances = listOf(a, b, c).sumOf { accountRepository.findById(it).get().balance }
+        assertEquals(30_000, balances)
+        assertEquals(-30_000, accountRepository.findById(systemId).get().balance)
+        assertEquals(
+            30,
+            transactionRepository
+                .findByAccountIdAndTypeOrderByCreatedAtDescIdDesc(
+                    systemId,
+                    TransactionType.WITHDRAW,
+                ).size,
+        )
+    }
+
+    @Test
+    fun `같은 계좌에 같은 키로 입금 10건을 동시에 요청하면 한 번만 반영되고 나머지는 유니크 제약 위반으로 롤백된다`() {
+        val accountId = accountService.create(memberRepository.saveOwner()).id!!
+        val systemId = accountRepository.systemAccount().id!!
+        val key = newIdempotencyKey()
+        val results = ConcurrentLinkedQueue<Long>()
+
+        // 같은 키의 요청은 USER 락에서 차례로 처리된다. REPEATABLE_READ에서 락 획득 후 재조회는 1단계 read view를 읽으므로
+        // 먼저 커밋된 입금을 보지 못하고, 뒤 요청은 DEPOSIT 저장에서 유니크 제약 위반으로 SYSTEM 잔액 변경까지 롤백된다.
+        // 1단계 조회 전에 첫 요청이 커밋됐다면 그 요청은 첫 결과를 그대로 돌려받는다.
+        val errors = runConcurrently(List(10) { { results += accountService.deposit(accountId, 5_000, key).id!! } })
+
+        val failures = errors.filterNotNull()
+        assertTrue(failures.all { it is DataIntegrityViolationException }, "예상하지 못한 예외: $failures")
+        assertEquals(10, results.size + failures.size)
+        assertEquals(1, results.toSet().size)
+        assertEquals(5_000, accountRepository.findById(accountId).get().balance)
+        assertEquals(-5_000, accountRepository.findById(systemId).get().balance)
+        assertEquals(1, transactionRepository.findByAccountIdOrderByCreatedAtDescIdDesc(accountId).size)
+        assertEquals(1, transactionRepository.findByAccountIdOrderByCreatedAtDescIdDesc(systemId).size)
     }
 }

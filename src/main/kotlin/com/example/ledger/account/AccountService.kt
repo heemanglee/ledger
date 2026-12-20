@@ -1,8 +1,10 @@
 package com.example.ledger.account
 
 import com.example.ledger.common.AccountNotFoundException
+import com.example.ledger.common.IdempotencyKeyConflictException
 import com.example.ledger.common.MemberNotFoundException
 import com.example.ledger.common.SystemAccountNotAllowedException
+import com.example.ledger.common.validateIdempotencyKey
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionRepository
@@ -16,6 +18,10 @@ class AccountService(
     private val transactionRepository: TransactionRepository,
     private val memberRepository: MemberRepository,
 ) {
+    // SYSTEM 계좌는 Flyway V5가 심은 1개뿐이고 id가 바뀌지 않으므로 처음 입금할 때 한 번만 조회해 둔다.
+    // accounts.type에는 인덱스가 없어서, 입금할 때마다 type으로 조회하면 매번 테이블 전체를 읽는다.
+    private val systemAccountId: Long by lazy { accountRepository.findIdsByType(AccountType.SYSTEM).single() }
+
     @Transactional
     fun create(memberId: Long): Account {
         val member = memberRepository.findById(memberId).orElseThrow { MemberNotFoundException(memberId) }
@@ -28,16 +34,45 @@ class AccountService(
         return accountRepository.findByMemberIdOrderByIdAsc(memberId)
     }
 
+    /**
+     * 외부 시스템에서 USER 계좌로 들어온 입금을 쌍 기록으로 남긴다.
+     * 돈이 SYSTEM 계좌에서 나와 USER 계좌로 들어간 것으로 보고, SYSTEM WITHDRAW와 USER DEPOSIT을 한 트랜잭션에서 저장한다.
+     *
+     * @return USER 계좌의 DEPOSIT 기록. 같은 Idempotency-Key로 이미 처리된 입금이면 그때의 기록이다.
+     * @throws IdempotencyKeyConflictException 같은 키로 처리된 기록이 입금이 아니거나 금액이 다를 때
+     */
     @Transactional
     fun deposit(
         accountId: Long,
         amount: Long,
+        idempotencyKey: String,
     ): Transaction {
-        // 비관적 락 사용 시, 트랜잭션을 사용해야 트랜잭션 종료 시 락이 반환된다.
-        // 트랜잭션 없이 비관적 락 사용 시, 조회와 동시에 락을 바로 반환하므로 다른 트랜잭션에서 동일한 값을 읽는 문제 발생할 수 있다.
+        validateIdempotencyKey(idempotencyKey)
+
+        findDepositByIdempotencyKey(accountId, amount, idempotencyKey)?.let { return it }
+
         val account = findUserAccountForUpdate(accountId)
+
+        // 같은 키의 요청이 먼저 USER 락을 잡고 커밋했을 수 있으므로 락 획득 후 다시 확인한다.
+        // REPEATABLE_READ 격리 수준을 사용하고 있어 이 시점에 읽은 데이터가 최신 커밋이 아닐 수 있다.
+        // 일단 DB 제약 조건으로 중복 입금을 차단하고, 추후 TODO(Ex. 락킹 조회)로 다른 방법을 고려할 것.
+        findDepositByIdempotencyKey(accountId, amount, idempotencyKey)?.let { return it }
+
         account.deposit(amount)
-        return record(account, TransactionType.DEPOSIT, amount)
+
+        // SYSTEM 계좌는 마지막에 잠근다.
+        // 모든 입금이 SYSTEM 행 하나를 차례로 잠그므로, 잡고 있는 시간을 잔액 변경과 insert 두 건으로 줄인다.
+        val system = findSystemAccountForUpdate()
+        system.withdraw(amount)
+
+        val systemWithdraw = record(system, TransactionType.WITHDRAW, amount)
+        return record(
+            account,
+            TransactionType.DEPOSIT,
+            amount,
+            idempotencyKey = idempotencyKey,
+            counterpartId = systemWithdraw.id,
+        )
     }
 
     @Transactional
@@ -75,13 +110,46 @@ class AccountService(
         return account
     }
 
+    // SYSTEM 계좌는 id로만 잠근다. type 조건으로 FOR UPDATE를 걸면 인덱스가 없어 스캔한 모든 계좌 행이 잠긴다.
+    private fun findSystemAccountForUpdate(): Account =
+        accountRepository.findByIdForUpdate(systemAccountId)
+            ?: throw IllegalStateException("SYSTEM 계좌(id: $systemAccountId)가 없습니다.")
+
+    /**
+     * USER 계좌와 Idempotency-Key로 이미 처리된 입금 기록을 찾는다.
+     *
+     * @return 기록이 없으면 null, 같은 입금이 처리됐으면 그때의 DEPOSIT 기록
+     * @throws IdempotencyKeyConflictException 같은 키로 처리된 기록이 지금 요청과 다를 때
+     */
+    private fun findDepositByIdempotencyKey(
+        accountId: Long,
+        amount: Long,
+        idempotencyKey: String,
+    ): Transaction? {
+        val deposit = transactionRepository.findByAccountIdAndIdempotencyKey(accountId, idempotencyKey) ?: return null
+        // 같은 계좌에서 이체에 쓴 키(TRANSFER_OUT)로도 찾아지므로 종류까지 확인한다.
+        if (deposit.type != TransactionType.DEPOSIT || deposit.amount != amount) {
+            throw IdempotencyKeyConflictException(idempotencyKey)
+        }
+        return deposit
+    }
+
     // 잔액 변경과 거래 기록을 한 트랜잭션에서 저장한다.
     private fun record(
         account: Account,
         type: TransactionType,
         amount: Long,
+        idempotencyKey: String? = null,
+        counterpartId: Long? = null,
     ): Transaction =
         transactionRepository.save(
-            Transaction(accountId = account.id!!, type = type, amount = amount, balanceAfter = account.balance),
+            Transaction(
+                accountId = account.id!!,
+                type = type,
+                amount = amount,
+                balanceAfter = account.balance,
+                idempotencyKey = idempotencyKey,
+                counterpartId = counterpartId,
+            ),
         )
 }

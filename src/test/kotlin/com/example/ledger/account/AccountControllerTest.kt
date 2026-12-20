@@ -1,8 +1,12 @@
 package com.example.ledger.account
 
+import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
 import com.example.ledger.member.MemberRepository
+import com.example.ledger.support.newIdempotencyKey
 import com.example.ledger.support.saveOwner
 import com.example.ledger.support.systemAccount
+import com.example.ledger.transaction.TransactionRepository
+import com.example.ledger.transaction.TransactionType
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.hamcrest.Matchers.hasKey
 import org.hamcrest.Matchers.hasSize
@@ -13,11 +17,14 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 // @WebMvcTest + Mock 서비스 대신 @SpringBootTest를 쓴다.
 // 컨트롤러 → 서비스 → JPA → MySQL까지 실제로 거쳐서, 예외 매핑(409/404/400)과 저장 결과를 함께 검증하려는 목적이다.
@@ -33,6 +40,8 @@ class AccountControllerTest {
     @Autowired lateinit var memberRepository: MemberRepository
 
     @Autowired lateinit var accountRepository: AccountRepository
+
+    @Autowired lateinit var transactionRepository: TransactionRepository
 
     private val missingId = 999_999L
 
@@ -52,10 +61,19 @@ class AccountControllerTest {
 
     private fun amount(value: Long) = """{"amount": $value}"""
 
+    // idempotencyKey가 null이면 헤더를 넣지 않는다
     private fun deposit(
         id: Long,
         value: Long,
-    ) = mockMvc.perform(post("/accounts/$id/deposit").contentType(MediaType.APPLICATION_JSON).content(amount(value)))
+        idempotencyKey: String? = newIdempotencyKey(),
+    ): ResultActions {
+        val request = post("/accounts/$id/deposit").contentType(MediaType.APPLICATION_JSON).content(amount(value))
+        idempotencyKey?.let { request.header(IDEMPOTENCY_KEY_HEADER, it) }
+        return mockMvc.perform(request)
+    }
+
+    private fun transactionsOf(accountId: Long) =
+        transactionRepository.findByAccountIdOrderByCreatedAtDescIdDesc(accountId)
 
     private fun withdraw(
         id: Long,
@@ -116,13 +134,153 @@ class AccountControllerTest {
     }
 
     @Test
-    fun `0 이하 금액 입금은 400`() {
+    fun `0 이하 금액 입금은 400이고 SYSTEM 잔액과 거래 기록은 그대로다`() {
         val id = createAccount()
+        val systemId = accountRepository.systemAccount().id!!
         deposit(id, 0)
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.status").value(400))
             .andExpect(jsonPath("$.message").value("금액은 0보다 커야 합니다."))
+
+        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(0))
+        assertEquals(0, transactionsOf(id).size)
+        assertEquals(0, transactionsOf(systemId).size)
     }
+
+    // ---- 입금 쌍 기록 ----
+
+    @Test
+    fun `입금하면 SYSTEM WITHDRAW와 USER DEPOSIT이 쌍으로 기록되고 SYSTEM 잔액이 같은 금액만큼 줄어든다`() {
+        val id = createAccount()
+        val systemId = accountRepository.systemAccount().id!!
+
+        deposit(id, 10_000).andExpect(status().isCreated)
+        deposit(id, 3_000).andExpect(status().isCreated)
+
+        // 원장 전체에서 USER 잔액 합과 SYSTEM 잔액의 합은 항상 0이다
+        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(13_000))
+        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(-13_000))
+
+        val deposits = transactionsOf(id)
+        val withdraws = transactionsOf(systemId)
+        assertEquals(listOf(TransactionType.DEPOSIT, TransactionType.DEPOSIT), deposits.map { it.type })
+        assertEquals(listOf(TransactionType.WITHDRAW, TransactionType.WITHDRAW), withdraws.map { it.type })
+        // SYSTEM WITHDRAW의 balanceAfter는 SYSTEM 계좌의 거래 직후 잔액이다
+        assertEquals(listOf(-13_000L, -10_000L), withdraws.map { it.balanceAfter })
+
+        // DEPOSIT의 counterpart_id는 같은 금액의 SYSTEM WITHDRAW를 가리키고, SYSTEM WITHDRAW에는 키와 counterpart_id가 없다
+        deposits.zip(withdraws).forEach { (deposit, withdraw) ->
+            assertEquals(withdraw.id, deposit.counterpartId)
+            assertEquals(withdraw.amount, deposit.amount)
+            assertNull(withdraw.counterpartId)
+            assertNull(withdraw.idempotencyKey)
+        }
+    }
+
+    // ---- 입금 멱등성 ----
+
+    @Test
+    fun `Idempotency-Key 헤더 없이 입금하면 400이고 잔액은 그대로다`() {
+        val id = createAccount()
+        deposit(id, 1_000, idempotencyKey = null)
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("Idempotency-Key 헤더가 필요합니다."))
+        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(0))
+    }
+
+    @Test
+    fun `빈 Idempotency-Key로 입금하면 400`() {
+        val id = createAccount()
+        deposit(id, 1_000, idempotencyKey = " ")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("Idempotency-Key는 필수 값입니다."))
+    }
+
+    @Test
+    fun `같은 키로 같은 입금을 두 번 요청하면 한 번만 반영되고 두 응답이 같다`() {
+        val id = createAccount()
+        val systemId = accountRepository.systemAccount().id!!
+        val key = newIdempotencyKey()
+
+        val first =
+            deposit(id, 5_000, key)
+                .andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
+        val second =
+            deposit(id, 5_000, key)
+                .andExpect(status().isCreated)
+                .andReturn()
+                .response.contentAsString
+
+        assertEquals(objectMapper.readTree(first), objectMapper.readTree(second))
+        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(5_000))
+        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(-5_000))
+        assertEquals(1, transactionsOf(id).size)
+        assertEquals(1, transactionsOf(systemId).size)
+    }
+
+    @Test
+    fun `같은 키로 금액이 다른 입금을 요청하면 409이고 처음 입금만 남는다`() {
+        val id = createAccount()
+        val key = newIdempotencyKey()
+        deposit(id, 5_000, key).andExpect(status().isCreated)
+
+        deposit(id, 6_000, key)
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.message").value("같은 Idempotency-Key로 다른 요청이 이미 처리되었습니다. (key: $key)"))
+        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(5_000))
+    }
+
+    @Test
+    fun `키의 범위는 계좌별이므로 다른 계좌에는 같은 키로 입금할 수 있다`() {
+        val a = createAccount()
+        val b = createAccount()
+        val key = newIdempotencyKey()
+
+        deposit(a, 1_000, key).andExpect(status().isCreated)
+        deposit(b, 2_000, key).andExpect(status().isCreated)
+
+        mockMvc.perform(get("/accounts/$a")).andExpect(jsonPath("$.balance").value(1_000))
+        mockMvc.perform(get("/accounts/$b")).andExpect(jsonPath("$.balance").value(2_000))
+    }
+
+    @Test
+    fun `같은 계좌에서 이체에 쓴 키로 입금하면 409`() {
+        val a = createAccount()
+        val b = createAccount()
+        deposit(a, 10_000).andExpect(status().isCreated)
+        val key = newIdempotencyKey()
+        transfer(a, b, 1_000, key).andExpect(status().isCreated)
+
+        deposit(a, 1_000, key).andExpect(status().isConflict)
+        mockMvc.perform(get("/accounts/$a")).andExpect(jsonPath("$.balance").value(9_000))
+    }
+
+    @Test
+    fun `같은 계좌에서 입금에 쓴 키로 이체하면 500이 아니라 409`() {
+        val a = createAccount()
+        val b = createAccount()
+        val key = newIdempotencyKey()
+        deposit(a, 10_000, key).andExpect(status().isCreated)
+
+        // 입금 키로 찾은 DEPOSIT에는 짝인 TRANSFER_IN이 없으므로, 종류 검사가 없으면 IllegalStateException(500)이 난다
+        transfer(a, b, 1_000, key).andExpect(status().isConflict)
+        mockMvc.perform(get("/accounts/$a")).andExpect(jsonPath("$.balance").value(10_000))
+        mockMvc.perform(get("/accounts/$b")).andExpect(jsonPath("$.balance").value(0))
+    }
+
+    private fun transfer(
+        from: Long,
+        to: Long,
+        amount: Long,
+        idempotencyKey: String,
+    ) = mockMvc.perform(
+        post("/transfers")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
+            .content("""{"fromAccountId": $from, "toAccountId": $to, "amount": $amount}"""),
+    )
 
     @Test
     fun `없는 계좌에 입금하면 404`() {
@@ -247,11 +405,16 @@ class AccountControllerTest {
     @Test
     fun `SYSTEM 계좌의 거래 기록도 조회할 수 있다`() {
         val systemId = accountRepository.systemAccount().id!!
-        // 입금과 출금의 SYSTEM 상대 기록(쌍 기록)은 아직 없으므로 빈 배열이다
+        deposit(createAccount(), 4_000).andExpect(status().isCreated)
+
+        // USER 계좌 입금의 짝인 SYSTEM WITHDRAW가 조회된다
         mockMvc
             .perform(get("/accounts/$systemId/transactions"))
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$", hasSize<Any>(0)))
+            .andExpect(jsonPath("$", hasSize<Any>(1)))
+            .andExpect(jsonPath("$[0].type").value("WITHDRAW"))
+            .andExpect(jsonPath("$[0].amount").value(4_000))
+            .andExpect(jsonPath("$[0].balanceAfter").value(-4_000))
     }
 
     // ---- SYSTEM 계좌 입금과 출금 거절 ----

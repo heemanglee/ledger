@@ -56,7 +56,7 @@ class GlobalExceptionHandler {
     @ExceptionHandler(InsufficientBalanceException::class)
     fun handleInsufficient(e: InsufficientBalanceException) = error(HttpStatus.CONFLICT, e.message)
 
-    // 같은 멱등성 키로 내용이 다른 이체가 들어오면 이미 처리된 요청과 충돌하므로 409
+    // 같은 멱등성 키로 내용이 다른 이체나 입금이 들어오면 이미 처리된 요청과 충돌하므로 409
     @ExceptionHandler(IdempotencyKeyConflictException::class)
     fun handleIdempotencyConflict(e: IdempotencyKeyConflictException) = error(HttpStatus.CONFLICT, e.message)
 

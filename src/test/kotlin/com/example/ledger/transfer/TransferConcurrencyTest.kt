@@ -4,6 +4,8 @@ import com.example.ledger.account.AccountRepository
 import com.example.ledger.account.AccountService
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.deleteAllUserAccounts
+import com.example.ledger.support.newIdempotencyKey
+import com.example.ledger.support.resetSystemAccountBalance
 import com.example.ledger.support.saveOwner
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.jdbc.core.JdbcTemplate
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -31,11 +34,15 @@ class TransferConcurrencyTest {
 
     @Autowired lateinit var transactionRepository: TransactionRepository
 
+    @Autowired lateinit var jdbcTemplate: JdbcTemplate
+
     @AfterEach
     fun cleanUp() {
         transactionRepository.deleteAllInBatch()
         // SYSTEM 계좌는 남기고 USER 계좌만 지운다
         accountRepository.deleteAllUserAccounts()
+        // 입금으로 바뀐 SYSTEM 잔액을 되돌린다
+        jdbcTemplate.resetSystemAccountBalance()
         // 계좌가 회원을 참조하므로(FK) 계좌를 지운 뒤 회원을 지운다
         memberRepository.deleteAllInBatch()
     }
@@ -44,8 +51,8 @@ class TransferConcurrencyTest {
     fun `A에서 B, B에서 A 이체를 동시에 실행해도 데드락 없이 끝나고 잔액 합이 유지된다`() {
         val a = accountService.create(memberRepository.saveOwner()).id!!
         val b = accountService.create(memberRepository.saveOwner()).id!!
-        accountService.deposit(a, 100_000)
-        accountService.deposit(b, 100_000)
+        accountService.deposit(a, 100_000, newIdempotencyKey())
+        accountService.deposit(b, 100_000, newIdempotencyKey())
 
         // 방향마다 같은 횟수를 실행한다. 잔액이 충분하므로 모든 이체가 성공해야 한다.
         val perDirection = 50

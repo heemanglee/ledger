@@ -2,8 +2,11 @@ package com.example.ledger.transfer
 
 import com.example.ledger.account.AccountRepository
 import com.example.ledger.account.AccountService
+import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.deleteAllUserAccounts
+import com.example.ledger.support.newIdempotencyKey
+import com.example.ledger.support.resetSystemAccountBalance
 import com.example.ledger.support.saveOwner
 import com.example.ledger.support.systemAccount
 import com.example.ledger.transaction.TransactionRepository
@@ -13,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -34,6 +38,8 @@ class TransferSystemAccountTest {
 
     @Autowired lateinit var memberRepository: MemberRepository
 
+    @Autowired lateinit var jdbcTemplate: JdbcTemplate
+
     @Autowired lateinit var transactionRepository: TransactionRepository
 
     @AfterEach
@@ -41,12 +47,14 @@ class TransferSystemAccountTest {
         transactionRepository.deleteAllInBatch()
         // SYSTEM 계좌는 남기고 USER 계좌만 지운다
         accountRepository.deleteAllUserAccounts()
+        // 입금으로 바뀐 SYSTEM 잔액을 되돌린다
+        jdbcTemplate.resetSystemAccountBalance()
         memberRepository.deleteAllInBatch()
     }
 
     private fun createAccount(initialBalance: Long = 0): Long {
         val id = accountService.create(memberRepository.saveOwner()).id!!
-        if (initialBalance > 0) accountService.deposit(id, initialBalance)
+        if (initialBalance > 0) accountService.deposit(id, initialBalance, newIdempotencyKey())
         return id
     }
 
@@ -77,10 +85,11 @@ class TransferSystemAccountTest {
             .andExpect(jsonPath("$.message").value("시스템 계좌는 입금, 출금, 이체 대상으로 쓸 수 없습니다. (id: $systemId)"))
 
         assertEquals(10_000, balanceOf(user))
-        assertEquals(0, balanceOf(systemId))
-        // 초기 입금 1건만 남아 있다
+        // 초기 입금의 짝인 SYSTEM WITHDRAW만 반영되어 있다
+        assertEquals(-10_000, balanceOf(systemId))
+        // 초기 입금 1건과 그 짝 1건만 남아 있다
         assertEquals(1, transactionCountOf(user))
-        assertEquals(0, transactionCountOf(systemId))
+        assertEquals(1, transactionCountOf(systemId))
         assertNull(transactionRepository.findByAccountIdAndIdempotencyKey(user, key))
 
         // 키가 소비되지 않았으므로 같은 키로 USER 계좌끼리의 이체가 처음 요청으로 처리된다

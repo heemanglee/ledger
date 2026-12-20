@@ -4,6 +4,8 @@ import com.example.ledger.account.AccountRepository
 import com.example.ledger.account.AccountService
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.deleteAllUserAccounts
+import com.example.ledger.support.newIdempotencyKey
+import com.example.ledger.support.resetSystemAccountBalance
 import com.example.ledger.support.saveOwner
 import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionRepository
@@ -14,6 +16,7 @@ import org.mockito.ArgumentMatchers.argThat
 import org.mockito.Mockito.doThrow
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -31,6 +34,8 @@ class TransferRollbackTest {
 
     @Autowired lateinit var memberRepository: MemberRepository
 
+    @Autowired lateinit var jdbcTemplate: JdbcTemplate
+
     // 실제 저장은 그대로 하되 TRANSFER_IN 저장에서만 예외를 던지도록 spy로 감싼다
     @MockitoSpyBean lateinit var transactionRepository: TransactionRepository
 
@@ -39,6 +44,8 @@ class TransferRollbackTest {
         transactionRepository.deleteAllInBatch()
         // SYSTEM 계좌는 남기고 USER 계좌만 지운다
         accountRepository.deleteAllUserAccounts()
+        // 입금으로 바뀐 SYSTEM 잔액을 되돌린다
+        jdbcTemplate.resetSystemAccountBalance()
         // 계좌가 회원을 참조하므로(FK) 계좌를 지운 뒤 회원을 지운다
         memberRepository.deleteAllInBatch()
     }
@@ -47,7 +54,7 @@ class TransferRollbackTest {
     fun `TRANSFER_IN 기록 저장이 실패하면 출금과 입금, TRANSFER_OUT 기록까지 모두 롤백된다`() {
         val a = accountService.create(memberRepository.saveOwner()).id!!
         val b = accountService.create(memberRepository.saveOwner()).id!!
-        accountService.deposit(a, 10_000)
+        accountService.deposit(a, 10_000, newIdempotencyKey())
 
         // 리포지토리는 인터페이스 프록시라 callRealMethod()를 쓸 수 없다.
         // TRANSFER_IN 저장에만 doThrow를 걸고, 나머지 save 호출은 spy가 실제 리포지토리로 넘기게 둔다.

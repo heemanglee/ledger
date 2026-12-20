@@ -4,11 +4,14 @@ import com.example.ledger.account.AccountRepository
 import com.example.ledger.account.AccountService
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.deleteAllUserAccounts
+import com.example.ledger.support.newIdempotencyKey
+import com.example.ledger.support.resetSystemAccountBalance
 import com.example.ledger.support.saveOwner
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
 import org.junit.jupiter.api.AfterEach
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DataSourceUtils
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -33,6 +36,8 @@ abstract class TransferIdempotencyConcurrencyTestSupport {
 
     @Autowired lateinit var memberRepository: MemberRepository
 
+    @Autowired lateinit var jdbcTemplate: JdbcTemplate
+
     @Autowired lateinit var transactionRepository: TransactionRepository
 
     @Autowired lateinit var transactionManager: PlatformTransactionManager
@@ -44,13 +49,15 @@ abstract class TransferIdempotencyConcurrencyTestSupport {
         transactionRepository.deleteAllInBatch()
         // SYSTEM 계좌는 남기고 USER 계좌만 지운다
         accountRepository.deleteAllUserAccounts()
+        // 입금으로 바뀐 SYSTEM 잔액을 되돌린다
+        jdbcTemplate.resetSystemAccountBalance()
         // 계좌가 회원을 참조하므로(FK) 계좌를 지운 뒤 회원을 지운다
         memberRepository.deleteAllInBatch()
     }
 
     protected fun createAccount(initialBalance: Long = 0): Long {
         val id = accountService.create(memberRepository.saveOwner()).id!!
-        if (initialBalance > 0) accountService.deposit(id, initialBalance)
+        if (initialBalance > 0) accountService.deposit(id, initialBalance, newIdempotencyKey())
         return id
     }
 

@@ -30,7 +30,10 @@ class Transaction(
     // DB 컬럼(timestamp(6))이 마이크로초까지만 저장하므로 생성 시점에 맞춰 자른다.
     // 자르지 않으면 처음 응답(나노초)과 저장된 레코드로 재현한 멱등 응답(마이크로초)의 값이 달라진다.
     val createdAt: Instant = Instant.now().truncatedTo(ChronoUnit.MICROS),
-    // 이체 멱등성 키. TRANSFER_OUT 레코드에만 저장한다.
+    // 멱등성 키. 이체는 TRANSFER_OUT, 입금은 USER 계좌의 DEPOSIT 레코드에만 저장한다.
+    // 유니크 제약이 (account_id, idempotency_key)이므로 키는 요청한 USER 계좌 안에서만 유일하면 된다.
     val idempotencyKey: String? = null,
+    // 쌍 기록의 두 번째 레코드에만 저장하고, 값은 짝인 첫 번째 레코드의 id다.
+    // 이체: TRANSFER_IN → TRANSFER_OUT, 입금: USER DEPOSIT → SYSTEM WITHDRAW
     val counterpartId: Long? = null,
 )
