@@ -10,6 +10,7 @@ import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 
 @Service
@@ -38,10 +39,14 @@ class AccountService(
      * 외부 시스템에서 USER 계좌로 들어온 입금을 쌍 기록으로 남긴다.
      * 돈이 SYSTEM 계좌에서 나와 USER 계좌로 들어간 것으로 보고, SYSTEM WITHDRAW와 USER DEPOSIT을 한 트랜잭션에서 저장한다.
      *
+     * 격리 수준은 READ_COMMITTED다. 락을 얻은 뒤의 키 재조회가 먼저 커밋된 같은 키의 입금을 보게 하려고 쓴다.
+     * REPEATABLE_READ에서는 첫 조회 시 생성된 read view를 그대로 읽어서, 다른 트랜잭션에서 커밋된 입금을 보지 못하고
+     * DEPOSIT insert에서 유니크 제약 위반이 난다. READ_COMMITTED는 SELECT마다 read view를 새로 만든다.
+     *
      * @return USER 계좌의 DEPOSIT 기록. 같은 Idempotency-Key로 이미 처리된 입금이면 그때의 기록이다.
      * @throws IdempotencyKeyConflictException 같은 키로 처리된 기록이 입금이 아니거나 금액이 다를 때
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     fun deposit(
         accountId: Long,
         amount: Long,
@@ -54,8 +59,6 @@ class AccountService(
         val account = findUserAccountForUpdate(accountId)
 
         // 같은 키의 요청이 먼저 USER 락을 잡고 커밋했을 수 있으므로 락 획득 후 다시 확인한다.
-        // REPEATABLE_READ 격리 수준을 사용하고 있어 이 시점에 읽은 데이터가 최신 커밋이 아닐 수 있다.
-        // 일단 DB 제약 조건으로 중복 입금을 차단하고, 추후 TODO(Ex. 락킹 조회)로 다른 방법을 고려할 것.
         findDepositByIdempotencyKey(accountId, amount, idempotencyKey)?.let { return it }
 
         account.deposit(amount)

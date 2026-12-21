@@ -14,7 +14,6 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.JdbcTemplate
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -173,20 +172,18 @@ class AccountConcurrencyTest {
     }
 
     @Test
-    fun `같은 계좌에 같은 키로 입금 10건을 동시에 요청하면 한 번만 반영되고 나머지는 유니크 제약 위반으로 롤백된다`() {
+    fun `같은 계좌에 같은 키로 입금 10건을 동시에 요청하면 한 번만 반영되고 모두 같은 기록을 돌려받는다`() {
         val accountId = accountService.create(memberRepository.saveOwner()).id!!
         val systemId = accountRepository.systemAccount().id!!
         val key = newIdempotencyKey()
         val results = ConcurrentLinkedQueue<Long>()
 
-        // 같은 키의 요청은 USER 락에서 차례로 처리된다. REPEATABLE_READ에서 락 획득 후 재조회는 1단계 read view를 읽으므로
-        // 먼저 커밋된 입금을 보지 못하고, 뒤 요청은 DEPOSIT 저장에서 유니크 제약 위반으로 SYSTEM 잔액 변경까지 롤백된다.
-        // 1단계 조회 전에 첫 요청이 커밋됐다면 그 요청은 첫 결과를 그대로 돌려받는다.
+        // 같은 키의 요청은 USER 락에서 차례로 처리된다. deposit()은 READ_COMMITTED라서 락 획득 후 재조회가
+        // 먼저 커밋된 입금을 읽으므로, 뒤 요청은 유니크 제약까지 가지 않고 첫 요청의 기록을 그대로 돌려받는다.
         val errors = runConcurrently(List(10) { { results += accountService.deposit(accountId, 5_000, key).id!! } })
 
-        val failures = errors.filterNotNull()
-        assertTrue(failures.all { it is DataIntegrityViolationException }, "예상하지 못한 예외: $failures")
-        assertEquals(10, results.size + failures.size)
+        assertEquals(emptyList(), errors.filterNotNull())
+        assertEquals(10, results.size)
         assertEquals(1, results.toSet().size)
         assertEquals(5_000, accountRepository.findById(accountId).get().balance)
         assertEquals(-5_000, accountRepository.findById(systemId).get().balance)
