@@ -1,5 +1,8 @@
 package com.example.ledger.common
 
+import org.hibernate.exception.ConstraintViolationException
+import org.slf4j.LoggerFactory
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.MethodArgumentNotValidException
@@ -8,6 +11,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 
+private const val IDEMPOTENCY_KEY_UNIQUE_CONSTRAINT = "uk_transactions_account_idempotency_key"
+
 data class ErrorResponse(
     val status: Int,
     val message: String?,
@@ -15,6 +20,8 @@ data class ErrorResponse(
 
 @RestControllerAdvice
 class GlobalExceptionHandler {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @ExceptionHandler(IllegalArgumentException::class)
     fun handleBadRequest(e: IllegalArgumentException) = error(HttpStatus.BAD_REQUEST, e.message)
 
@@ -59,6 +66,22 @@ class GlobalExceptionHandler {
     // 같은 멱등성 키로 내용이 다른 이체나 입금이 들어오면 이미 처리된 요청과 충돌하므로 409
     @ExceptionHandler(IdempotencyKeyConflictException::class)
     fun handleIdempotencyConflict(e: IdempotencyKeyConflictException) = error(HttpStatus.CONFLICT, e.message)
+
+    @ExceptionHandler(DataIntegrityViolationException::class)
+    fun handleDataIntegrityViolation(e: DataIntegrityViolationException): ResponseEntity<ErrorResponse> {
+        if (isIdempotencyKeyUniqueViolation(e)) {
+            return error(HttpStatus.CONFLICT, "같은 Idempotency-Key로 동시에 처리된 요청이 있습니다. 같은 키로 다시 요청하면 처리된 결과를 돌려받습니다.")
+        }
+        log.error("예상하지 못한 데이터 무결성 위반", e)
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.")
+    }
+
+    // Hibernate가 제약 이름을 뽑아내지 못하면 null이므로 DB 오류 메시지에서 제약 이름을 찾는다.
+    private fun isIdempotencyKeyUniqueViolation(e: DataIntegrityViolationException): Boolean {
+        val constraintName = (e.cause as? ConstraintViolationException)?.constraintName
+        val text = constraintName ?: e.mostSpecificCause.message.orEmpty()
+        return text.contains(IDEMPOTENCY_KEY_UNIQUE_CONSTRAINT, ignoreCase = true)
+    }
 
     private fun error(
         status: HttpStatus,
