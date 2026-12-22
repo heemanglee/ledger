@@ -48,6 +48,16 @@ class IdempotencyKeyUniqueConstraintTest {
             .content("""{"amount": 5000}"""),
     )
 
+    private fun withdraw(
+        accountId: Long,
+        idempotencyKey: String,
+    ) = mockMvc.perform(
+        post("/accounts/$accountId/withdraw")
+            .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""{"amount": 3000}"""),
+    )
+
     private fun transfer(
         from: Long,
         to: Long,
@@ -73,6 +83,20 @@ class IdempotencyKeyUniqueConstraintTest {
         deposit(accountId, key)
             .andExpect(status().isConflict)
             .andExpect(jsonPath("$.message", containsString("Idempotency-Key")))
+    }
+
+    @Test
+    fun `출금 키 조회를 통과해도 DB unique 제약에 걸리면 409`() {
+        val accountId = createAccount()
+        // 두 번째 출금이 잔액 부족이 아니라 unique 제약에서 거절되도록 두 번 출금할 수 있는 금액을 넣는다
+        accountService.deposit(accountId, 10_000, newIdempotencyKey())
+        val key = newIdempotencyKey()
+        skipIdempotencyKeyLookup()
+
+        withdraw(accountId, key).andExpect(status().isCreated)
+        withdraw(accountId, key)
+            .andExpect(status().isConflict)
+            .andExpect(jsonPath("$.message", containsString("동시에 처리된 요청")))
     }
 
     @Test

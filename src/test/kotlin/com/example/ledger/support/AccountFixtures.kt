@@ -16,10 +16,10 @@ fun AccountRepository.deleteAllUserAccounts() = deleteAllInBatch(findByTypeOrder
 fun AccountRepository.systemAccount(): Account = findByTypeOrderByIdAsc(AccountType.SYSTEM).single()
 
 /**
- * 입금은 SYSTEM 계좌 잔액도 바꾼다(SYSTEM WITHDRAW). 커밋하는 테스트의 정리 코드는 USER 계좌만 지우므로,
+ * 입금과 출금은 SYSTEM 계좌 잔액도 바꾼다. 커밋하는 테스트의 정리 코드는 USER 계좌만 지우므로,
  * 바뀐 SYSTEM 잔액이 다음 테스트로 넘어가지 않게 V5가 심은 값(0)으로 되돌린다.
  */
 fun JdbcTemplate.resetSystemAccountBalance() = update("update accounts set balance = 0 where type = 'SYSTEM'")
 
-/** 입금과 이체 요청마다 다른 Idempotency-Key를 쓸 때 사용한다. */
+/** 입금, 출금, 이체 요청마다 다른 Idempotency-Key를 쓸 때 사용한다. */
 fun newIdempotencyKey(): String = UUID.randomUUID().toString()

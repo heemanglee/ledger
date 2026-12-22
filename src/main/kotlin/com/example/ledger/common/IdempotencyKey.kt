@@ -1,6 +1,6 @@
 package com.example.ledger.common
 
-// 이체와 입금이 같은 헤더로 멱등성 키를 받는다.
+// 이체, 입금, 출금이 같은 헤더로 멱등성 키를 받는다.
 const val IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
 
 // transactions.idempotency_key 컬럼은 varchar(255)이다

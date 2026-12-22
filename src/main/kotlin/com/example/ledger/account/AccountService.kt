@@ -19,8 +19,8 @@ class AccountService(
     private val transactionRepository: TransactionRepository,
     private val memberRepository: MemberRepository,
 ) {
-    // SYSTEM 계좌는 Flyway V5가 심은 1개뿐이고 id가 바뀌지 않으므로 처음 입금할 때 한 번만 조회해 둔다.
-    // accounts.type에는 인덱스가 없어서, 입금할 때마다 type으로 조회하면 매번 테이블 전체를 읽는다.
+    // SYSTEM 계좌는 Flyway V5가 심은 1개뿐이고 id가 바뀌지 않으므로 처음 입금하거나 출금할 때 한 번만 조회해 둔다.
+    // accounts.type에는 인덱스가 없어서, 요청마다 type으로 조회하면 매번 테이블 전체를 읽는다.
     private val systemAccountId: Long by lazy { accountRepository.findIdsByType(AccountType.SYSTEM).single() }
 
     @Transactional
@@ -54,17 +54,17 @@ class AccountService(
     ): Transaction {
         validateIdempotencyKey(idempotencyKey)
 
-        findDepositByIdempotencyKey(accountId, amount, idempotencyKey)?.let { return it }
+        findProcessedTransaction(accountId, TransactionType.DEPOSIT, amount, idempotencyKey)?.let { return it }
 
         val account = findUserAccountForUpdate(accountId)
 
         // 같은 키의 요청이 먼저 USER 락을 잡고 커밋했을 수 있으므로 락 획득 후 다시 확인한다.
-        findDepositByIdempotencyKey(accountId, amount, idempotencyKey)?.let { return it }
+        findProcessedTransaction(accountId, TransactionType.DEPOSIT, amount, idempotencyKey)?.let { return it }
 
         account.deposit(amount)
 
         // SYSTEM 계좌는 마지막에 잠근다.
-        // 모든 입금이 SYSTEM 행 하나를 차례로 잠그므로, 잡고 있는 시간을 잔액 변경과 insert 두 건으로 줄인다.
+        // 모든 입금과 출금이 SYSTEM 행 하나를 차례로 잠그므로, 잡고 있는 시간을 잔액 변경과 insert 두 건으로 줄인다.
         val system = findSystemAccountForUpdate()
         system.withdraw(amount)
 
@@ -78,14 +78,43 @@ class AccountService(
         )
     }
 
-    @Transactional
+    /**
+     * USER 계좌에서 외부 시스템으로 나간 출금을 쌍 기록으로 남긴다.
+     * 돈이 USER 계좌에서 나와 SYSTEM 계좌로 들어간 것으로 보고, SYSTEM DEPOSIT과 USER WITHDRAW를 한 트랜잭션에서 저장한다.
+     *
+     * 락 순서(USER → SYSTEM), 저장 순서(SYSTEM 기록 → USER 기록), 격리 수준(READ_COMMITTED)은 [deposit]과 같다.
+     *
+     * @return USER 계좌의 WITHDRAW 기록. 같은 Idempotency-Key로 이미 처리된 출금이면 그때의 기록이다.
+     * @throws IdempotencyKeyConflictException 같은 키로 처리된 기록이 출금이 아니거나 금액이 다를 때
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     fun withdraw(
         accountId: Long,
         amount: Long,
+        idempotencyKey: String,
     ): Transaction {
+        validateIdempotencyKey(idempotencyKey)
+
+        findProcessedTransaction(accountId, TransactionType.WITHDRAW, amount, idempotencyKey)?.let { return it }
+
         val account = findUserAccountForUpdate(accountId)
+
+        // 원장에 기록하기 전에 다른 트랜잭션에서 처리했는지 한번더 확인한다.
+        findProcessedTransaction(accountId, TransactionType.WITHDRAW, amount, idempotencyKey)?.let { return it }
+
         account.withdraw(amount)
-        return record(account, TransactionType.WITHDRAW, amount)
+
+        val system = findSystemAccountForUpdate()
+        system.deposit(amount)
+
+        val systemDeposit = record(system, TransactionType.DEPOSIT, amount)
+        return record(
+            account,
+            TransactionType.WITHDRAW,
+            amount,
+            idempotencyKey = idempotencyKey,
+            counterpartId = systemDeposit.id,
+        )
     }
 
     @Transactional(readOnly = true)
@@ -119,22 +148,22 @@ class AccountService(
             ?: throw IllegalStateException("SYSTEM 계좌(id: $systemAccountId)가 없습니다.")
 
     /**
-     * USER 계좌와 Idempotency-Key로 이미 처리된 입금 기록을 찾는다.
+     * USER 계좌와 Idempotency-Key로 이미 처리된 입금이나 출금 기록을 찾는다.
      *
-     * @return 기록이 없으면 null, 같은 입금이 처리됐으면 그때의 DEPOSIT 기록
+     * @return 기록이 없으면 null, 같은 요청이 처리됐으면 그때의 USER 계좌 기록
      * @throws IdempotencyKeyConflictException 같은 키로 처리된 기록이 지금 요청과 다를 때
      */
-    private fun findDepositByIdempotencyKey(
+    private fun findProcessedTransaction(
         accountId: Long,
+        type: TransactionType,
         amount: Long,
         idempotencyKey: String,
     ): Transaction? {
-        val deposit = transactionRepository.findByAccountIdAndIdempotencyKey(accountId, idempotencyKey) ?: return null
-        // 같은 계좌에서 이체에 쓴 키(TRANSFER_OUT)로도 찾아지므로 종류까지 확인한다.
-        if (deposit.type != TransactionType.DEPOSIT || deposit.amount != amount) {
+        val processed = transactionRepository.findByAccountIdAndIdempotencyKey(accountId, idempotencyKey) ?: return null
+        if (processed.type != type || processed.amount != amount) {
             throw IdempotencyKeyConflictException(idempotencyKey)
         }
-        return deposit
+        return processed
     }
 
     // 잔액 변경과 거래 기록을 한 트랜잭션에서 저장한다.

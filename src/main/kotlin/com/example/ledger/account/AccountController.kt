@@ -51,8 +51,9 @@ class AccountController(
     @ResponseStatus(HttpStatus.CREATED)
     fun withdraw(
         @PathVariable id: Long,
+        @RequestHeader(IDEMPOTENCY_KEY_HEADER) idempotencyKey: String,
         @RequestBody request: AmountRequest,
-    ): TransactionResponse = TransactionResponse.from(accountService.withdraw(id, request.amount))
+    ): TransactionResponse = TransactionResponse.from(accountService.withdraw(id, request.amount, idempotencyKey))
 }
 
 data class CreateAccountRequest(

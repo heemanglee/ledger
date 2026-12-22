@@ -17,7 +17,7 @@ class DuplicateEmailException(
     email: String,
 ) : RuntimeException("이미 사용 중인 이메일입니다. (email: $email)")
 
-// 이체와 입금이 함께 쓴다. 같은 키로 처리된 기록이 지금 요청과 종류, 계좌, 금액 중 하나라도 다를 때 던진다.
+// 이체, 입금, 출금이 함께 쓴다. 같은 키로 처리된 기록이 지금 요청과 종류, 계좌, 금액 중 하나라도 다를 때 던진다.
 class IdempotencyKeyConflictException(
     idempotencyKey: String,
 ) : RuntimeException("같은 Idempotency-Key로 다른 요청이 이미 처리되었습니다. (key: $idempotencyKey)")

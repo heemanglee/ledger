@@ -45,7 +45,7 @@ class AccountConcurrencyTest {
         transactionRepository.deleteAllInBatch()
         // SYSTEM 계좌는 남기고 USER 계좌만 지운다
         accountRepository.deleteAllUserAccounts()
-        // 입금으로 바뀐 SYSTEM 잔액을 되돌린다
+        // 입금과 출금으로 바뀐 SYSTEM 잔액을 되돌린다
         jdbcTemplate.resetSystemAccountBalance()
         // 계좌가 회원을 참조하므로(FK) 계좌를 지운 뒤 회원을 지운다
         memberRepository.deleteAllInBatch()
@@ -76,7 +76,7 @@ class AccountConcurrencyTest {
                     // start.await()도 값이 반환되어 작업자 스레드가 withdraw()를 호출할 수 있다.
                     start.await()
                     // 대기 중이던 20개의 스레드가 동시에 withdraw()를 호출한다
-                    accountService.withdraw(accountId, 1_000)
+                    accountService.withdraw(accountId, 1_000, newIdempotencyKey())
                     success.incrementAndGet()
                 } catch (e: InsufficientBalanceException) {
                     insufficient.incrementAndGet()
@@ -106,6 +106,17 @@ class AccountConcurrencyTest {
                 .findByAccountIdAndTypeOrderByCreatedAtDescIdDesc(
                     accountId,
                     TransactionType.WITHDRAW,
+                ).size,
+        )
+        // 성공한 출금 10건만 SYSTEM DEPOSIT으로 기록되고, 초기 입금으로 내려간 SYSTEM 잔액이 0으로 돌아온다
+        val system = accountRepository.systemAccount()
+        assertEquals(0, system.balance)
+        assertEquals(
+            10,
+            transactionRepository
+                .findByAccountIdAndTypeOrderByCreatedAtDescIdDesc(
+                    system.id!!,
+                    TransactionType.DEPOSIT,
                 ).size,
         )
     }
@@ -189,5 +200,51 @@ class AccountConcurrencyTest {
         assertEquals(-5_000, accountRepository.findById(systemId).get().balance)
         assertEquals(1, transactionRepository.findByAccountIdOrderByCreatedAtDescIdDesc(accountId).size)
         assertEquals(1, transactionRepository.findByAccountIdOrderByCreatedAtDescIdDesc(systemId).size)
+    }
+
+    @Test
+    fun `같은 키로 전액 출금 10건을 동시에 요청하면 한 번만 반영되고 모두 같은 기록을 돌려받는다`() {
+        val accountId = accountService.create(memberRepository.saveOwner()).id!!
+        val systemId = accountRepository.systemAccount().id!!
+        accountService.deposit(accountId, 5_000, newIdempotencyKey())
+        val key = newIdempotencyKey()
+        val results = ConcurrentLinkedQueue<Long>()
+
+        // 첫 출금 뒤 잔액이 0이므로, 락 획득 후 재조회가 잔액 검사보다 늦으면 뒤 요청은 잔액 부족으로 실패한다.
+        val errors = runConcurrently(List(10) { { results += accountService.withdraw(accountId, 5_000, key).id!! } })
+
+        assertEquals(emptyList(), errors.filterNotNull())
+        assertEquals(10, results.size)
+        assertEquals(1, results.toSet().size)
+        assertEquals(0, accountRepository.findById(accountId).get().balance)
+        assertEquals(0, accountRepository.findById(systemId).get().balance)
+        // 초기 입금 1건과 출금 1건
+        assertEquals(2, transactionRepository.findByAccountIdOrderByCreatedAtDescIdDesc(accountId).size)
+        assertEquals(2, transactionRepository.findByAccountIdOrderByCreatedAtDescIdDesc(systemId).size)
+    }
+
+    @Test
+    fun `같은 계좌들의 입금, 출금, 이체를 동시에 실행해도 데드락 없이 끝나고 원장 합계가 0이다`() {
+        val a = accountService.create(memberRepository.saveOwner()).id!!
+        val b = accountService.create(memberRepository.saveOwner()).id!!
+        val systemId = accountRepository.systemAccount().id!!
+        // 실행 순서와 관계없이 잔액 부족이 나지 않을 만큼 넣어 둔다
+        listOf(a, b).forEach { accountService.deposit(it, 100_000, newIdempotencyKey()) }
+
+        val tasks =
+            List(10) { i ->
+                val (from, to) = if (i % 2 == 0) a to b else b to a
+                listOf<() -> Any?>(
+                    { accountService.deposit(from, 1_000, newIdempotencyKey()) },
+                    { accountService.withdraw(from, 2_000, newIdempotencyKey()) },
+                    { transferService.transfer(from, to, 100, newIdempotencyKey()) },
+                )
+            }.flatten()
+        val errors = runConcurrently(tasks)
+
+        assertEquals(emptyList(), errors.filterNotNull())
+        // 200,000 + 입금 10,000 - 출금 20,000
+        assertEquals(190_000, listOf(a, b).sumOf { accountRepository.findById(it).get().balance })
+        assertEquals(-190_000, accountRepository.findById(systemId).get().balance)
     }
 }
