@@ -3,6 +3,7 @@ package com.example.ledger.transfer
 import com.example.ledger.account.AccountRepository
 import com.example.ledger.account.AccountService
 import com.example.ledger.member.MemberRepository
+import com.example.ledger.support.deleteAllTransactions
 import com.example.ledger.support.deleteAllUserAccounts
 import com.example.ledger.support.newIdempotencyKey
 import com.example.ledger.support.resetSystemAccountBalance
@@ -38,7 +39,7 @@ class TransferConcurrencyTest {
 
     @AfterEach
     fun cleanUp() {
-        transactionRepository.deleteAllInBatch()
+        jdbcTemplate.deleteAllTransactions()
         // SYSTEM 계좌는 남기고 USER 계좌만 지운다
         accountRepository.deleteAllUserAccounts()
         // 입금으로 바뀐 SYSTEM 잔액을 되돌린다
