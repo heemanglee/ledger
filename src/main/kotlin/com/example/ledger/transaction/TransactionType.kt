@@ -1,5 +1,6 @@
 package com.example.ledger.transaction
 
+// 상수를 추가하거나 이름을 바꾸면 DB의 ck_transactions_type 제약도 마이그레이션으로 함께 바꿔야 한다.
 enum class TransactionType {
     DEPOSIT,
     WITHDRAW,

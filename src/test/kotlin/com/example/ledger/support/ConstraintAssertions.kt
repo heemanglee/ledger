@@ -10,6 +10,9 @@ import kotlin.test.assertTrue
 /** MySQL 오류 코드: Check constraint '%s' is violated. */
 const val ER_CHECK_CONSTRAINT_VIOLATED = 3819
 
+/** MySQL 오류 코드: 유니크 제약 위반 */
+const val ER_DUP_ENTRY = 1062
+
 /** MySQL 오류 코드: 다른 행이 참조하는 행을 지우거나 바꿀 때의 FK 위반 */
 const val ER_ROW_IS_REFERENCED = 1451
 
