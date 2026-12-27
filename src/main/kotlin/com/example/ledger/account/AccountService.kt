@@ -107,6 +107,10 @@ class AccountService(
         val system = findSystemAccountForUpdate()
         system.deposit(amount)
 
+        // TODO: User 계좌 먼저 원장에 기록하고, System 계좌를 이어서 저장하도록 변경
+        //   - 현재는 System 계좌부터 저장 후 User 계좌를 저장하는 구조라 System 계좌에 락이 걸린동안 2번의 Insert가 발생한다.
+        //   - 이를 System 계좌를 조회하기 전에 User 계좌부터 원장에 기록하도록 바꾸면 System 계좌에 락이 걸린동안 Insert는 1번만 발생한다.
+        //   - counterpart_id는 User와 System 기록을 쌍으로 저장하는 용도로, counterpart_id를 System 계좌에 저장한다고 해서 문제가 되는 곳이 없다.
         val systemDeposit = record(system, TransactionType.DEPOSIT, amount)
         return record(
             account,
