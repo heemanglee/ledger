@@ -1,13 +1,19 @@
 package com.example.ledger.common
 
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.ExampleObject
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
 import org.hibernate.exception.ConstraintViolationException
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.MissingRequestHeaderException
 import org.springframework.web.bind.annotation.ExceptionHandler
+import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 
@@ -18,20 +24,47 @@ data class ErrorResponse(
     val message: String?,
 )
 
+/**
+ * 응답 상태 코드는 각 메서드가 반환하는 ResponseEntity가 정한다.
+ * 400 메서드의 @ResponseStatus는 springdoc이 읽어 모든 API의 스펙에 400을 추가하는 용도다.
+ * 404와 409는 일부 API에서만 발생하므로 여기에 붙이지 않고, 해당 컨트롤러 메서드에 @ApiResponse로 적는다.
+ */
 @RestControllerAdvice
 class GlobalExceptionHandler {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @ExceptionHandler(IllegalArgumentException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    @ApiResponse(
+        responseCode = "400",
+        description = "잘못된 요청",
+        content = [
+            Content(
+                schema = Schema(implementation = ErrorResponse::class),
+                examples = [
+                    ExampleObject(name = "경로나 쿼리 값의 타입이 잘못됨", value = EXAMPLE_TYPE_MISMATCH),
+                    ExampleObject(name = "요청 본문이 잘못됨", value = EXAMPLE_NOT_READABLE),
+                ],
+            ),
+        ],
+    )
     fun handleBadRequest(e: IllegalArgumentException) = error(HttpStatus.BAD_REQUEST, e.message)
 
     // 요청 파라미터(RequestParam)를 지정한 타입으로 변환하지 못했을 때
     @ExceptionHandler(MethodArgumentTypeMismatchException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun handleTypeMismatch(e: MethodArgumentTypeMismatchException) =
         error(HttpStatus.BAD_REQUEST, "잘못된 요청 값입니다. (${e.name}: ${e.value})")
 
+    // 요청 본문이 올바른 JSON이 아니거나 필드 타입이 맞지 않아 DTO로 변환하지 못했을 때
+    @ExceptionHandler(HttpMessageNotReadableException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun handleNotReadable(e: HttpMessageNotReadableException) =
+        error(HttpStatus.BAD_REQUEST, "요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.")
+
     // @Valid를 붙인 요청 본문(RequestBody)이 검증에 실패했을 때
     @ExceptionHandler(MethodArgumentNotValidException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun handleValidation(e: MethodArgumentNotValidException) =
         error(
             HttpStatus.BAD_REQUEST,
@@ -42,11 +75,13 @@ class GlobalExceptionHandler {
 
     // 필수 헤더(Idempotency-Key 등)가 없을 때
     @ExceptionHandler(MissingRequestHeaderException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun handleMissingHeader(e: MissingRequestHeaderException) =
         error(HttpStatus.BAD_REQUEST, "${e.headerName} 헤더가 필요합니다.")
 
     // 요청 대상 계좌가 외부 API로 다룰 수 없는 SYSTEM 계좌이므로 잘못된 요청으로 보고 400
     @ExceptionHandler(SystemAccountNotAllowedException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun handleSystemAccount(e: SystemAccountNotAllowedException) = error(HttpStatus.BAD_REQUEST, e.message)
 
     @ExceptionHandler(AccountNotFoundException::class)

@@ -21,3 +21,7 @@ decorator:
     p6spy:
       # 출력 형식: 실행 시간 | SQL
       log-format: "%(executionTime)ms | %(sqlSingleLine)"
+
+springdoc:
+  # 응답 형식을 지정하지 않은 API는 스펙에 */*로 표시되므로, 실제 응답 형식인 JSON으로 표시한다.
+  default-produces-media-type: application/json

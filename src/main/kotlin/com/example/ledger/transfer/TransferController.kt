@@ -1,7 +1,17 @@
 package com.example.ledger.transfer
 
 import com.example.ledger.account.TransactionResponse
+import com.example.ledger.common.EXAMPLE_ACCOUNT_NOT_FOUND
+import com.example.ledger.common.EXAMPLE_IDEMPOTENCY_KEY_CONFLICT
+import com.example.ledger.common.EXAMPLE_INSUFFICIENT_BALANCE
+import com.example.ledger.common.EXAMPLE_TRANSFER
+import com.example.ledger.common.ErrorResponse
 import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.ExampleObject
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -17,6 +27,44 @@ class TransferController(
 ) {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @Operation(operationId = "transfer", summary = "계좌 간 이체")
+    @ApiResponse(
+        responseCode = "201",
+        description = "이체 성공",
+        content = [
+            Content(
+                schema = Schema(implementation = TransferResponse::class),
+                examples = [
+                    ExampleObject(name = "이체 성공", value = EXAMPLE_TRANSFER),
+                ],
+            ),
+        ],
+    )
+    @ApiResponse(
+        responseCode = "404",
+        description = "출금 계좌 또는 입금 계좌를 찾을 수 없음",
+        content = [
+            Content(
+                schema = Schema(implementation = ErrorResponse::class),
+                examples = [
+                    ExampleObject(name = "계좌 없음", value = EXAMPLE_ACCOUNT_NOT_FOUND),
+                ],
+            ),
+        ],
+    )
+    @ApiResponse(
+        responseCode = "409",
+        description = "잔액 부족 또는 Idempotency-Key 충돌",
+        content = [
+            Content(
+                schema = Schema(implementation = ErrorResponse::class),
+                examples = [
+                    ExampleObject(name = "잔액 부족", value = EXAMPLE_INSUFFICIENT_BALANCE),
+                    ExampleObject(name = "멱등키 충돌", value = EXAMPLE_IDEMPOTENCY_KEY_CONFLICT),
+                ],
+            ),
+        ],
+    )
     fun transfer(
         // 헤더가 없으면 MissingRequestHeaderException이 나고 GlobalExceptionHandler가 400으로 응답한다
         @RequestHeader(IDEMPOTENCY_KEY_HEADER) idempotencyKey: String,

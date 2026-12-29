@@ -2,6 +2,17 @@ package com.example.ledger.member
 
 import com.example.ledger.account.AccountResponse
 import com.example.ledger.account.AccountService
+import com.example.ledger.common.EXAMPLE_DUPLICATE_EMAIL
+import com.example.ledger.common.EXAMPLE_MEMBER
+import com.example.ledger.common.EXAMPLE_MEMBER_ACCOUNTS
+import com.example.ledger.common.EXAMPLE_MEMBER_NOT_FOUND
+import com.example.ledger.common.ErrorResponse
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.media.ArraySchema
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.ExampleObject
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Pattern
@@ -23,16 +34,93 @@ class MemberController(
 ) {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @Operation(operationId = "createMember", summary = "회원 가입")
+    @ApiResponse(
+        responseCode = "201",
+        description = "회원 가입 성공",
+        content = [
+            Content(
+                schema = Schema(implementation = MemberResponse::class),
+                examples = [
+                    ExampleObject(name = "회원 가입 성공", value = EXAMPLE_MEMBER),
+                ],
+            ),
+        ],
+    )
+    @ApiResponse(
+        responseCode = "409",
+        description = "이미 사용 중인 이메일",
+        content = [
+            Content(
+                schema = Schema(implementation = ErrorResponse::class),
+                examples = [
+                    ExampleObject(name = "이메일 중복", value = EXAMPLE_DUPLICATE_EMAIL),
+                ],
+            ),
+        ],
+    )
     fun create(
         @Valid @RequestBody request: CreateMemberRequest,
     ): MemberResponse = MemberResponse.from(memberService.create(request.name!!, request.email!!))
 
     @GetMapping("/{id}")
+    @ResponseStatus(HttpStatus.OK)
+    @Operation(operationId = "getMember", summary = "회원 조회")
+    @ApiResponse(
+        responseCode = "200",
+        description = "회원 조회 성공",
+        content = [
+            Content(
+                schema = Schema(implementation = MemberResponse::class),
+                examples = [
+                    ExampleObject(name = "회원 조회 성공", value = EXAMPLE_MEMBER),
+                ],
+            ),
+        ],
+    )
+    @ApiResponse(
+        responseCode = "404",
+        description = "회원을 찾을 수 없음",
+        content = [
+            Content(
+                schema = Schema(implementation = ErrorResponse::class),
+                examples = [
+                    ExampleObject(name = "회원 없음", value = EXAMPLE_MEMBER_NOT_FOUND),
+                ],
+            ),
+        ],
+    )
     fun get(
         @PathVariable id: Long,
     ): MemberResponse = MemberResponse.from(memberService.getMember(id))
 
     @GetMapping("/{id}/accounts")
+    @ResponseStatus(HttpStatus.OK)
+    @Operation(operationId = "getMemberAccounts", summary = "회원의 계좌 목록 조회")
+    @ApiResponse(
+        responseCode = "200",
+        description = "계좌 목록 조회 성공",
+        content = [
+            Content(
+                array = ArraySchema(schema = Schema(implementation = AccountResponse::class)),
+                examples = [
+                    ExampleObject(name = "계좌 목록 조회 성공", value = EXAMPLE_MEMBER_ACCOUNTS),
+                ],
+            ),
+        ],
+    )
+    @ApiResponse(
+        responseCode = "404",
+        description = "회원을 찾을 수 없음",
+        content = [
+            Content(
+                schema = Schema(implementation = ErrorResponse::class),
+                examples = [
+                    ExampleObject(name = "회원 없음", value = EXAMPLE_MEMBER_NOT_FOUND),
+                ],
+            ),
+        ],
+    )
     fun accounts(
         @PathVariable id: Long,
     ): List<AccountResponse> = accountService.getAccountsOfMember(id).map { AccountResponse.from(it) }
