@@ -6,6 +6,9 @@ plugins {
     id("io.spring.dependency-management") version "1.1.7"
     // 코드 포맷 검사와 자동 수정: ktlint 규칙은 .editorconfig에서 읽는다
     id("com.diffplug.spotless") version "7.0.2"
+    // OpenAPI 스펙을 docs/api/openapi.yaml 파일로 저장한다.
+    // 실행 명령어: ./gradlew generateOpenApiDocs
+    id("org.springdoc.openapi-gradle-plugin") version "2.1.0"
 }
 
 group = "com.example"
@@ -65,5 +68,16 @@ spotless {
     }
     kotlinGradle {
         ktlint()
+    }
+}
+
+// 8081 포트로 앱을 실행 후, API 스펙을 docs/api/openapi.yaml로 저장한다.
+val openApiDocsPort = 8081
+openApi {
+    apiDocsUrl.set("http://localhost:$openApiDocsPort/v3/api-docs.yaml")
+    outputDir.set(layout.projectDirectory.dir("docs/api"))
+    outputFileName.set("openapi.yaml")
+    customBootRun {
+        args.set(listOf("--server.port=$openApiDocsPort"))
     }
 }

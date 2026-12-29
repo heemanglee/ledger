@@ -1,0 +1,792 @@
+openapi: 3.1.0
+info:
+  title: Ledger API
+  description: "회원, 계좌, 입금, 출금, 이체를 다루는 가계부 API"
+  version: v1
+servers:
+- url: /
+  description: 로컬 실행 시 http://localhost:8080
+paths:
+  /transfers:
+    post:
+      tags:
+      - transfer-controller
+      summary: 계좌 간 이체
+      operationId: transfer
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransferRequest"
+        required: true
+      responses:
+        "400":
+          description: 잘못된 요청
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                경로나 쿼리 값의 타입이 잘못됨:
+                  description: 경로나 쿼리 값의 타입이 잘못됨
+                  value:
+                    status: 400
+                    message: "잘못된 요청 값입니다. (id: abc)"
+                요청 본문이 잘못됨:
+                  description: 요청 본문이 잘못됨
+                  value:
+                    status: 400
+                    message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+        "201":
+          description: 이체 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferResponse"
+              examples:
+                이체 성공:
+                  description: 이체 성공
+                  value:
+                    transferOut:
+                      id: 5
+                      accountId: 2
+                      type: TRANSFER_OUT
+                      amount: 200
+                      balanceAfter: 500
+                      createdAt: 2026-12-29T07:30:00Z
+                    transferIn:
+                      id: 6
+                      accountId: 3
+                      type: TRANSFER_IN
+                      amount: 200
+                      balanceAfter: 200
+                      createdAt: 2026-12-29T07:30:00Z
+        "404":
+          description: 출금 계좌 또는 입금 계좌를 찾을 수 없음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                계좌 없음:
+                  description: 계좌 없음
+                  value:
+                    status: 404
+                    message: "계좌를 찾을 수 없습니다. (id: 999999)"
+        "409":
+          description: 잔액 부족 또는 Idempotency-Key 충돌
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                잔액 부족:
+                  description: 잔액 부족
+                  value:
+                    status: 409
+                    message: "잔액이 부족합니다. (잔액: 1000, 요청: 5000)"
+                멱등키 충돌:
+                  description: 멱등키 충돌
+                  value:
+                    status: 409
+                    message: "같은 Idempotency-Key로 다른 요청이 이미 처리되었습니다. (key: test-1)"
+  /members:
+    post:
+      tags:
+      - member-controller
+      summary: 회원 가입
+      operationId: createMember
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMemberRequest"
+        required: true
+      responses:
+        "400":
+          description: 잘못된 요청
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                경로나 쿼리 값의 타입이 잘못됨:
+                  description: 경로나 쿼리 값의 타입이 잘못됨
+                  value:
+                    status: 400
+                    message: "잘못된 요청 값입니다. (id: abc)"
+                요청 본문이 잘못됨:
+                  description: 요청 본문이 잘못됨
+                  value:
+                    status: 400
+                    message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+        "201":
+          description: 회원 가입 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberResponse"
+              examples:
+                회원 가입 성공:
+                  description: 회원 가입 성공
+                  value:
+                    id: 1
+                    name: 홍길동
+                    email: hong@example.com
+                    emailVerified: true
+                    createdAt: 2026-12-29T07:00:00Z
+        "409":
+          description: 이미 사용 중인 이메일
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                이메일 중복:
+                  description: 이메일 중복
+                  value:
+                    status: 409
+                    message: "이미 사용 중인 이메일입니다. (email: hong@example.com)"
+  /accounts:
+    post:
+      tags:
+      - account-controller
+      summary: 회원의 계좌 개설
+      operationId: createAccount
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccountRequest"
+        required: true
+      responses:
+        "400":
+          description: 잘못된 요청
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                경로나 쿼리 값의 타입이 잘못됨:
+                  description: 경로나 쿼리 값의 타입이 잘못됨
+                  value:
+                    status: 400
+                    message: "잘못된 요청 값입니다. (id: abc)"
+                요청 본문이 잘못됨:
+                  description: 요청 본문이 잘못됨
+                  value:
+                    status: 400
+                    message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+        "201":
+          description: 계좌 개설 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+              examples:
+                계좌 개설 성공:
+                  description: 계좌 개설 성공
+                  value:
+                    id: 2
+                    type: USER
+                    memberId: 1
+                    balance: 0
+        "404":
+          description: 회원을 찾을 수 없음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                회원 없음:
+                  description: 회원 없음
+                  value:
+                    status: 404
+                    message: "회원을 찾을 수 없습니다. (id: 999999)"
+  /accounts/{id}/withdraw:
+    post:
+      tags:
+      - account-controller
+      summary: 계좌에서 출금
+      operationId: withdraw
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AmountRequest"
+        required: true
+      responses:
+        "400":
+          description: 잘못된 요청
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                경로나 쿼리 값의 타입이 잘못됨:
+                  description: 경로나 쿼리 값의 타입이 잘못됨
+                  value:
+                    status: 400
+                    message: "잘못된 요청 값입니다. (id: abc)"
+                요청 본문이 잘못됨:
+                  description: 요청 본문이 잘못됨
+                  value:
+                    status: 400
+                    message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+        "201":
+          description: 출금 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionResponse"
+              examples:
+                출금 성공:
+                  description: 출금 성공
+                  value:
+                    id: 4
+                    accountId: 2
+                    type: WITHDRAW
+                    amount: 300
+                    balanceAfter: 700
+                    createdAt: 2026-12-29T07:20:00Z
+        "404":
+          description: 계좌를 찾을 수 없음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                계좌 없음:
+                  description: 계좌 없음
+                  value:
+                    status: 404
+                    message: "계좌를 찾을 수 없습니다. (id: 999999)"
+        "409":
+          description: 잔액 부족 또는 Idempotency-Key 충돌
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                잔액 부족:
+                  description: 잔액 부족
+                  value:
+                    status: 409
+                    message: "잔액이 부족합니다. (잔액: 1000, 요청: 5000)"
+                멱등키 충돌:
+                  description: 멱등키 충돌
+                  value:
+                    status: 409
+                    message: "같은 Idempotency-Key로 다른 요청이 이미 처리되었습니다. (key: test-1)"
+  /accounts/{id}/deposit:
+    post:
+      tags:
+      - account-controller
+      summary: 계좌에 입금
+      operationId: deposit
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AmountRequest"
+        required: true
+      responses:
+        "400":
+          description: 잘못된 요청
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                경로나 쿼리 값의 타입이 잘못됨:
+                  description: 경로나 쿼리 값의 타입이 잘못됨
+                  value:
+                    status: 400
+                    message: "잘못된 요청 값입니다. (id: abc)"
+                요청 본문이 잘못됨:
+                  description: 요청 본문이 잘못됨
+                  value:
+                    status: 400
+                    message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+        "201":
+          description: 입금 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionResponse"
+              examples:
+                입금 성공:
+                  description: 입금 성공
+                  value:
+                    id: 2
+                    accountId: 2
+                    type: DEPOSIT
+                    amount: 1000
+                    balanceAfter: 1000
+                    createdAt: 2026-12-29T07:10:00Z
+        "404":
+          description: 계좌를 찾을 수 없음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                계좌 없음:
+                  description: 계좌 없음
+                  value:
+                    status: 404
+                    message: "계좌를 찾을 수 없습니다. (id: 999999)"
+        "409":
+          description: Idempotency-Key 충돌
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                멱등키 충돌:
+                  description: 멱등키 충돌
+                  value:
+                    status: 409
+                    message: "같은 Idempotency-Key로 다른 요청이 이미 처리되었습니다. (key: test-1)"
+  /members/{id}:
+    get:
+      tags:
+      - member-controller
+      summary: 회원 조회
+      operationId: getMember
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "400":
+          description: 잘못된 요청
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                경로나 쿼리 값의 타입이 잘못됨:
+                  description: 경로나 쿼리 값의 타입이 잘못됨
+                  value:
+                    status: 400
+                    message: "잘못된 요청 값입니다. (id: abc)"
+                요청 본문이 잘못됨:
+                  description: 요청 본문이 잘못됨
+                  value:
+                    status: 400
+                    message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+        "200":
+          description: 회원 조회 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberResponse"
+              examples:
+                회원 조회 성공:
+                  description: 회원 조회 성공
+                  value:
+                    id: 1
+                    name: 홍길동
+                    email: hong@example.com
+                    emailVerified: true
+                    createdAt: 2026-12-29T07:00:00Z
+        "404":
+          description: 회원을 찾을 수 없음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                회원 없음:
+                  description: 회원 없음
+                  value:
+                    status: 404
+                    message: "회원을 찾을 수 없습니다. (id: 999999)"
+  /members/{id}/accounts:
+    get:
+      tags:
+      - member-controller
+      summary: 회원의 계좌 목록 조회
+      operationId: getMemberAccounts
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "400":
+          description: 잘못된 요청
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                경로나 쿼리 값의 타입이 잘못됨:
+                  description: 경로나 쿼리 값의 타입이 잘못됨
+                  value:
+                    status: 400
+                    message: "잘못된 요청 값입니다. (id: abc)"
+                요청 본문이 잘못됨:
+                  description: 요청 본문이 잘못됨
+                  value:
+                    status: 400
+                    message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+        "200":
+          description: 계좌 목록 조회 성공
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AccountResponse"
+              examples:
+                계좌 목록 조회 성공:
+                  description: 계좌 목록 조회 성공
+                  value:
+                  - id: 2
+                    type: USER
+                    memberId: 1
+                    balance: 500
+                  - id: 3
+                    type: USER
+                    memberId: 1
+                    balance: 200
+        "404":
+          description: 회원을 찾을 수 없음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                회원 없음:
+                  description: 회원 없음
+                  value:
+                    status: 404
+                    message: "회원을 찾을 수 없습니다. (id: 999999)"
+  /accounts/{id}:
+    get:
+      tags:
+      - account-controller
+      summary: 계좌 조회
+      operationId: getAccount
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "400":
+          description: 잘못된 요청
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                경로나 쿼리 값의 타입이 잘못됨:
+                  description: 경로나 쿼리 값의 타입이 잘못됨
+                  value:
+                    status: 400
+                    message: "잘못된 요청 값입니다. (id: abc)"
+                요청 본문이 잘못됨:
+                  description: 요청 본문이 잘못됨
+                  value:
+                    status: 400
+                    message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+        "200":
+          description: 계좌 조회 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+              examples:
+                계좌 조회 성공:
+                  description: 계좌 조회 성공
+                  value:
+                    id: 2
+                    type: USER
+                    memberId: 1
+                    balance: 500
+        "404":
+          description: 계좌를 찾을 수 없음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                계좌 없음:
+                  description: 계좌 없음
+                  value:
+                    status: 404
+                    message: "계좌를 찾을 수 없습니다. (id: 999999)"
+  /accounts/{id}/transactions:
+    get:
+      tags:
+      - account-controller
+      summary: 계좌의 거래 내역을 최신순으로 조회
+      operationId: getAccountTransactions
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - DEPOSIT
+          - WITHDRAW
+          - TRANSFER_OUT
+          - TRANSFER_IN
+      responses:
+        "400":
+          description: 잘못된 요청
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                경로나 쿼리 값의 타입이 잘못됨:
+                  description: 경로나 쿼리 값의 타입이 잘못됨
+                  value:
+                    status: 400
+                    message: "잘못된 요청 값입니다. (id: abc)"
+                요청 본문이 잘못됨:
+                  description: 요청 본문이 잘못됨
+                  value:
+                    status: 400
+                    message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+        "200":
+          description: 거래 내역 조회 성공
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TransactionResponse"
+              examples:
+                거래 내역 조회 성공:
+                  description: 거래 내역 조회 성공
+                  value:
+                  - id: 5
+                    accountId: 2
+                    type: TRANSFER_OUT
+                    amount: 200
+                    balanceAfter: 500
+                    createdAt: 2026-12-29T07:30:00Z
+                  - id: 4
+                    accountId: 2
+                    type: WITHDRAW
+                    amount: 300
+                    balanceAfter: 700
+                    createdAt: 2026-12-29T07:20:00Z
+                  - id: 2
+                    accountId: 2
+                    type: DEPOSIT
+                    amount: 1000
+                    balanceAfter: 1000
+                    createdAt: 2026-12-29T07:10:00Z
+        "404":
+          description: 계좌를 찾을 수 없음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                계좌 없음:
+                  description: 계좌 없음
+                  value:
+                    status: 404
+                    message: "계좌를 찾을 수 없습니다. (id: 999999)"
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        status:
+          type: integer
+          format: int32
+        message:
+          type:
+          - string
+          - "null"
+      required:
+      - status
+    TransferRequest:
+      type: object
+      properties:
+        fromAccountId:
+          type: integer
+          format: int64
+        toAccountId:
+          type: integer
+          format: int64
+        amount:
+          type: integer
+          format: int64
+      required:
+      - amount
+      - fromAccountId
+      - toAccountId
+    TransactionResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        accountId:
+          type: integer
+          format: int64
+        type:
+          type: string
+          enum:
+          - DEPOSIT
+          - WITHDRAW
+          - TRANSFER_OUT
+          - TRANSFER_IN
+        amount:
+          type: integer
+          format: int64
+        balanceAfter:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - accountId
+      - amount
+      - balanceAfter
+      - createdAt
+      - id
+      - type
+    TransferResponse:
+      type: object
+      properties:
+        transferOut:
+          $ref: "#/components/schemas/TransactionResponse"
+        transferIn:
+          $ref: "#/components/schemas/TransactionResponse"
+      required:
+      - transferIn
+      - transferOut
+    CreateMemberRequest:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - "null"
+          minLength: 1
+        email:
+          type:
+          - string
+          - "null"
+          minLength: 1
+          pattern: \s*|.*@.*
+      required:
+      - email
+      - name
+    MemberResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        email:
+          type: string
+        emailVerified:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - createdAt
+      - email
+      - emailVerified
+      - id
+      - name
+    CreateAccountRequest:
+      type: object
+      properties:
+        memberId:
+          type:
+          - integer
+          - "null"
+          format: int64
+      required:
+      - memberId
+    AccountResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        type:
+          type: string
+          enum:
+          - USER
+          - SYSTEM
+        memberId:
+          type:
+          - integer
+          - "null"
+          format: int64
+        balance:
+          type: integer
+          format: int64
+      required:
+      - balance
+      - id
+      - type
+    AmountRequest:
+      type: object
+      properties:
+        amount:
+          type: integer
+          format: int64
+      required:
+      - amount
