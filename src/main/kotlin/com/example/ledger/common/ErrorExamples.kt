@@ -51,3 +51,10 @@ const val EXAMPLE_IDEMPOTENCY_KEY_CONFLICT = """
   "message": "같은 Idempotency-Key로 다른 요청이 이미 처리되었습니다. (key: test-1)"
 }
 """
+
+const val EXAMPLE_IDEMPOTENCY_KEY_CONCURRENT = """
+{
+  "status": 409,
+  "message": "같은 Idempotency-Key로 동시에 처리된 요청이 있습니다. 같은 키로 다시 요청하면 처리된 결과를 돌려받습니다."
+}
+"""

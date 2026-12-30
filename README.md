@@ -30,6 +30,19 @@ docker compose up mysql
 ./gradlew bootRun
 ```
 
+## API 문서
+
+앱을 실행한 뒤 `http://localhost:8080/swagger-ui.html`에서 API를 확인하고 호출할 수 있습니다.
+
+- [OpenAPI 스펙](docs/api/openapi.yaml): 경로, 요청과 응답 필드, 상태 코드, 예시
+- [API 가이드](docs/api/guide.md): 멱등성, 오류별 재시도 기준, 계좌 유형
+
+API를 변경한 뒤에는 MySQL을 실행한 상태에서 스펙을 다시 생성합니다.
+
+```bash
+./gradlew generateOpenApiDocs
+```
+
 ## 코드 포맷
 
 ktlint 규칙(`.editorconfig`)을 Spotless로 검사한다. `./gradlew build`는 포맷 위반이 있으면 실패한다.
