@@ -43,6 +43,10 @@ API를 변경한 뒤에는 MySQL을 실행한 상태에서 스펙을 다시 생�
 ./gradlew generateOpenApiDocs
 ```
 
+## 설계 결정
+
+설계 결정과 그 이유는 [ADR 문서](docs/decisions)에 결정마다 파일 하나로 기록합니다. 상태가 `제안`인 결정은 아직 코드에 반영되지 않은 내용입니다.
+
 ## 코드 포맷
 
 ktlint 규칙(`.editorconfig`)을 Spotless로 검사한다. `./gradlew build`는 포맷 위반이 있으면 실패한다.
