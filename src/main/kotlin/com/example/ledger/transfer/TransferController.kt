@@ -2,7 +2,6 @@ package com.example.ledger.transfer
 
 import com.example.ledger.account.TransactionResponse
 import com.example.ledger.common.EXAMPLE_ACCOUNT_NOT_FOUND
-import com.example.ledger.common.EXAMPLE_IDEMPOTENCY_KEY_CONCURRENT
 import com.example.ledger.common.EXAMPLE_IDEMPOTENCY_KEY_CONFLICT
 import com.example.ledger.common.EXAMPLE_INSUFFICIENT_BALANCE
 import com.example.ledger.common.EXAMPLE_TRANSFER
@@ -62,7 +61,6 @@ class TransferController(
                 examples = [
                     ExampleObject(name = "잔액 부족", value = EXAMPLE_INSUFFICIENT_BALANCE),
                     ExampleObject(name = "멱등키 충돌", value = EXAMPLE_IDEMPOTENCY_KEY_CONFLICT),
-                    ExampleObject(name = "같은 키의 동시 요청", value = EXAMPLE_IDEMPOTENCY_KEY_CONCURRENT),
                 ],
             ),
         ],

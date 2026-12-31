@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DataSourceUtils
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import java.sql.Connection
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -72,10 +73,11 @@ abstract class TransferIdempotencyConcurrencyTestSupport {
     /**
      * 늦게 들어온 요청(T2)의 트랜잭션 안에서, 먼저 들어온 요청(T1)이 커밋을 끝낸 뒤의 동작을 실행한다.
      *
-     * 1. 테스트 스레드가 T2 트랜잭션을 열고 1단계 조회를 실행한다. 결과는 null이고, REPEATABLE_READ라면 이때 스냅샷이 만들어진다.
+     * 1. 테스트 스레드가 T2 트랜잭션을 열고 1단계 조회를 실행한다. 결과는 null이다.
      * 2. 다른 스레드에서 같은 키로 T1 이체를 실행하고 커밋까지 끝낸다. T2는 아직 락을 잡지 않았으므로 T1은 기다리지 않는다.
      * 3. T2 트랜잭션 안에서 [afterT1Commit]을 실행한다. 이 안에서 TransferService를 호출하면 T2 트랜잭션에 참여한다.
      *
+     * [afterT1Commit]에서 호출한 transfer()는 이미 시작된 T2 트랜잭션의 격리 수준을 따르므로, T2를 transfer()와 같은 READ_COMMITTED로 연다.
      * 스레드 실행 시점에 맡기지 않고 순서를 고정하므로 결과가 매번 같다.
      */
     protected fun inT2AfterT1Commits(
@@ -87,7 +89,11 @@ abstract class TransferIdempotencyConcurrencyTestSupport {
     ) {
         val executor = Executors.newSingleThreadExecutor()
         try {
-            TransactionTemplate(transactionManager).executeWithoutResult {
+            val t2 =
+                TransactionTemplate(transactionManager).apply {
+                    isolationLevel = TransactionDefinition.ISOLATION_READ_COMMITTED
+                }
+            t2.executeWithoutResult {
                 // T2가 실제로 쓰는 커넥션의 격리 수준을 출력해 설정이 적용됐는지 확인한다
                 println("[T2] 격리 수준: ${isolationName(DataSourceUtils.getConnection(dataSource).transactionIsolation)}")
 

@@ -20,4 +20,4 @@ READ_COMMITTED는 조회할 때마다 read view를 새로 만들어서, 락을 �
 - 같은 키의 입금이나 출금 10건을 동시에 요청해도 한 번만 반영되고 모두 같은 기록을 받는다. `AccountConcurrencyTest`가 확인한다.
 - 유니크 제약은 마지막 방어선으로 남는다.
 - 한 트랜잭션에서 같은 행을 두 번 조회하면 값이 다를 수 있다. 잔액은 `FOR UPDATE`로 읽은 값으로 계산한다.
-- 이체는 아직 REPEATABLE_READ라서 동시 중복 요청의 응답이 다르다([0002](0002-transfer-isolation-level.md)).
+- 이체도 이후 READ_COMMITTED로 바꿔 동시 중복 요청의 응답이 같아졌다([0002](0002-transfer-isolation-level.md)).

@@ -10,6 +10,7 @@ import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 
 @Service
@@ -17,7 +18,16 @@ class TransferService(
     private val accountRepository: AccountRepository,
     private val transactionRepository: TransactionRepository,
 ) {
-    @Transactional
+    /**
+     * 출금 계좌에서 입금 계좌로 이체하고, TRANSFER_OUT과 TRANSFER_IN을 한 트랜잭션에서 저장한다.
+     *
+     * 격리 수준은 READ_COMMITTED다. 락을 얻은 뒤의 키 재조회가 먼저 커밋된 같은 키의 이체를 보게 하려고 쓴다.
+     * REPEATABLE_READ에서는 재조회가 첫 조회 때 만든 read view를 그대로 읽어서 먼저 커밋된 이체를 보지 못한다.
+     *
+     * @return 이체 기록 쌍. 같은 Idempotency-Key로 이미 처리된 이체면 그때의 기록이다.
+     * @throws IdempotencyKeyConflictException 같은 키로 처리된 기록이 이체가 아니거나 금액, 입금 계좌가 다를 때
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     fun transfer(
         fromAccountId: Long,
         toAccountId: Long,

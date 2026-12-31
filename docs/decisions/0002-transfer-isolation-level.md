@@ -1,12 +1,12 @@
 # 0002. 이체의 격리 수준을 READ_COMMITTED로 변경
 
-- 상태: 제안
+- 상태: 확정
 - 날짜: 2026-12-30
 
 ## 배경
-이체는 MySQL의 기본 격리 수준인 REPEATABLE_READ를 쓴다. 같은 키의 이체가 동시에 들어오면, 늦은 요청은 락을 얻은 뒤 키를 다시 조회해도 먼저 커밋된 기록을 보지 못한다. 첫 조회 때 만든 read view를 계속 읽기 때문이다. 그래서 `TRANSFER_OUT`을 저장할 때 유니크 제약 위반이 나고 409로 응답한다.
+이체는 MySQL의 기본 격리 수준인 REPEATABLE_READ를 썼다. 같은 키의 이체가 동시에 들어오면, 늦은 요청은 락을 얻은 뒤 키를 다시 조회해도 먼저 커밋된 기록을 보지 못했다. 첫 조회 때 만든 read view를 계속 읽기 때문이다. 그래서 `TRANSFER_OUT`을 저장할 때 유니크 제약 위반이 나고 409로 응답했다.
 
-입금과 출금은 READ_COMMITTED라서 같은 상황에 201과 처음 결과를 반환한다([0003](0003-deposit-withdraw-isolation-level.md)). 같은 멱등성 규칙인데 이체만 응답이 다르다.
+입금과 출금은 READ_COMMITTED라서 같은 상황에 201과 처음 결과를 반환한다([0003](0003-deposit-withdraw-isolation-level.md)). 같은 멱등성 규칙인데 이체만 응답이 달랐다.
 
 ## 결정
 `TransferService.transfer`의 격리 수준을 입금, 출금과 같은 READ_COMMITTED로 바꾼다.
@@ -18,5 +18,5 @@
 ## 결과
 - 동시에 들어온 같은 이체 요청도 처음 결과를 받는다. 입금, 출금, 이체의 멱등성 동작이 같아진다.
 - 한 트랜잭션에서 같은 행을 두 번 조회하면 값이 다를 수 있다. 잔액은 `FOR UPDATE`로 읽은 값으로 계산하므로 영향이 없다.
-- REPEATABLE_READ의 동작을 고정한 `TransferIdempotencyConcurrencyMySqlTest`와 `docs/api/guide.md`의 409 재시도 기준을 함께 고쳐야 한다.
-- 아직 코드에 반영하지 않았다. 반영하면 상태를 확정으로 바꾼다.
+- 같은 키의 이체 10건을 동시에 요청해도 한 번만 반영되고 모두 같은 기록을 받는다. `TransferIdempotencyConcurrencyMySqlTest`가 확인한다.
+- 유니크 제약과 위반 시의 409 응답은 마지막 방어선으로 남는다.
