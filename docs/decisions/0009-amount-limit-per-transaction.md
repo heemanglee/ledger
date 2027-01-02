@@ -14,7 +14,7 @@
 - 입금과 출금이 함께 쓰던 `AmountRequest`를 없애고 `DepositRequest`와 `WithdrawRequest`로 나눈다.
 
 ## 이유
-고객별 한도를 정하는 기준이 없으므로 모든 고객에게 같은 한도를 적용한다.
+비정상적인 출금과 이체를 막기 위해 1회 금액을 제한한다. 고객별 한도를 정하는 기준이 없으므로 모든 고객에게 같은 한도를 적용한다.
 
 ## 결과
 - 한도를 넘는 출금과 이체는 서비스까지 가지 않고 거절된다. `AccountControllerTest`와 `TransferControllerTest`가 확인한다.
