@@ -22,4 +22,9 @@ interface AccountRepository : JpaRepository<Account, Long> {
     // Hibernate는 이미 관리 중인 엔티티의 필드를 덮어쓰지 않아 오래된 balance로 계산하게 된다.
     @Query("select a.id from Account a where a.type = :type order by a.id asc")
     fun findIdsByType(type: AccountType): List<Long>
+
+    // findIdsByType과 같은 이유로 엔티티를 읽지 않는다. 락을 잡기 전에 소유주를 검증할 때 쓴다.
+    // a.member.id는 accounts.member_id를 그대로 읽으므로 members를 조인하지 않는다.
+    @Query("select new com.example.ledger.account.AccountOwner(a.type, a.member.id) from Account a where a.id = :id")
+    fun findOwnerById(id: Long): AccountOwner?
 }

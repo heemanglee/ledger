@@ -3,10 +3,12 @@ package com.example.ledger.transfer
 import com.example.ledger.account.AccountRepository
 import com.example.ledger.account.AccountService
 import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
+import com.example.ledger.common.MEMBER_ID_HEADER
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.deleteAllTransactions
 import com.example.ledger.support.deleteAllUserAccounts
 import com.example.ledger.support.newIdempotencyKey
+import com.example.ledger.support.ownerIdOf
 import com.example.ledger.support.resetSystemAccountBalance
 import com.example.ledger.support.saveOwner
 import com.example.ledger.support.systemAccount
@@ -54,8 +56,9 @@ class TransferSystemAccountTest {
     }
 
     private fun createAccount(initialBalance: Long = 0): Long {
-        val id = accountService.create(memberRepository.saveOwner()).id!!
-        if (initialBalance > 0) accountService.deposit(id, initialBalance, newIdempotencyKey())
+        val memberId = memberRepository.saveOwner()
+        val id = accountService.create(memberId).id!!
+        if (initialBalance > 0) accountService.deposit(memberId, id, initialBalance, newIdempotencyKey())
         return id
     }
 
@@ -66,6 +69,7 @@ class TransferSystemAccountTest {
         idempotencyKey: String,
     ) = mockMvc.perform(
         post("/transfers")
+            .header(MEMBER_ID_HEADER, accountRepository.ownerIdOf(from))
             .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
             .contentType(MediaType.APPLICATION_JSON)
             .content("""{"fromAccountId": $from, "toAccountId": $to, "amount": $amount}"""),
@@ -76,14 +80,14 @@ class TransferSystemAccountTest {
     private fun transactionCountOf(id: Long) = transactionRepository.findByAccountIdOrderByCreatedAtDescIdDesc(id).size
 
     @Test
-    fun `USER 계좌에서 SYSTEM 계좌로 이체하면 400이고 잔액, 거래 기록, Idempotency-Key가 그대로다`() {
+    fun `USER 계좌에서 SYSTEM 계좌로 이체하면 없는 계좌와 같은 404이고 잔액, 거래 기록, Idempotency-Key가 그대로다`() {
         val user = createAccount(10_000)
         val systemId = accountRepository.systemAccount().id!!
         val key = UUID.randomUUID().toString()
 
         transfer(user, systemId, 3_000, key)
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.message").value("시스템 계좌는 입금, 출금, 이체 대상으로 쓸 수 없습니다. (id: $systemId)"))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.message").value("계좌를 찾을 수 없습니다. (id: $systemId)"))
 
         assertEquals(10_000, balanceOf(user))
         // 초기 입금의 짝인 SYSTEM WITHDRAW만 반영되어 있다
@@ -101,15 +105,15 @@ class TransferSystemAccountTest {
     }
 
     @Test
-    fun `SYSTEM 계좌에서 USER 계좌로 이체하면 400이고 잔액, 거래 기록, Idempotency-Key가 그대로다`() {
+    fun `SYSTEM 계좌에서 USER 계좌로 이체하면 없는 계좌와 같은 404이고 잔액, 거래 기록, Idempotency-Key가 그대로다`() {
         val user = createAccount()
         val systemId = accountRepository.systemAccount().id!!
         val key = UUID.randomUUID().toString()
 
         // SYSTEM 계좌는 도메인 출금에서 음수 잔액을 허용하므로, API 거절이 없으면 이 이체는 성공해 버린다
         transfer(systemId, user, 3_000, key)
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.message").value("시스템 계좌는 입금, 출금, 이체 대상으로 쓸 수 없습니다. (id: $systemId)"))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.message").value("계좌를 찾을 수 없습니다. (id: $systemId)"))
 
         assertEquals(0, balanceOf(user))
         assertEquals(0, balanceOf(systemId))

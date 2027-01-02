@@ -53,9 +53,10 @@ class TransferRollbackTest {
 
     @Test
     fun `TRANSFER_IN 기록 저장이 실패하면 출금과 입금, TRANSFER_OUT 기록까지 모두 롤백된다`() {
-        val a = accountService.create(memberRepository.saveOwner()).id!!
+        val memberId = memberRepository.saveOwner()
+        val a = accountService.create(memberId).id!!
         val b = accountService.create(memberRepository.saveOwner()).id!!
-        accountService.deposit(a, 10_000, newIdempotencyKey())
+        accountService.deposit(memberId, a, 10_000, newIdempotencyKey())
 
         // 리포지토리는 인터페이스 프록시라 callRealMethod()를 쓸 수 없다.
         // TRANSFER_IN 저장에만 doThrow를 걸고, 나머지 save 호출은 spy가 실제 리포지토리로 넘기게 둔다.
@@ -63,7 +64,9 @@ class TransferRollbackTest {
             .`when`(transactionRepository)
             .save(argThat<Transaction> { it != null && it.type == TransactionType.TRANSFER_IN })
 
-        assertFailsWith<IllegalStateException> { transferService.transfer(a, b, 3_000, UUID.randomUUID().toString()) }
+        assertFailsWith<IllegalStateException> {
+            transferService.transfer(memberId, a, b, 3_000, UUID.randomUUID().toString())
+        }
 
         assertEquals(10_000, accountRepository.findById(a).get().balance)
         assertEquals(0, accountRepository.findById(b).get().balance)

@@ -2,6 +2,7 @@ package com.example.ledger.transfer
 
 import com.example.ledger.account.Account
 import com.example.ledger.account.AccountRepository
+import com.example.ledger.account.validateUserAccountOwner
 import com.example.ledger.common.AccountNotFoundException
 import com.example.ledger.common.IdempotencyKeyConflictException
 import com.example.ledger.common.SystemAccountNotAllowedException
@@ -25,10 +26,13 @@ class TransferService(
      * REPEATABLE_READ에서는 재조회가 첫 조회 때 만든 read view를 그대로 읽어서 먼저 커밋된 이체를 보지 못한다.
      *
      * @return 이체 기록 쌍. 같은 Idempotency-Key로 이미 처리된 이체면 그때의 기록이다.
+     * @throws AccountNotFoundException 계좌가 없거나 출금 계좌가 [memberId] 회원의 계좌가 아닐 때
+     * @throws IllegalArgumentException 입금 계좌가 [memberId] 회원의 계좌일 때
      * @throws IdempotencyKeyConflictException 같은 키로 처리된 기록이 이체가 아니거나 금액, 입금 계좌가 다를 때
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     fun transfer(
+        memberId: Long,
         fromAccountId: Long,
         toAccountId: Long,
         amount: Long,
@@ -37,6 +41,7 @@ class TransferService(
         validateIdempotencyKey(idempotencyKey)
         // 같은 계좌 이체는 잔액이 그대로인데 거래 기록만 2건 생기므로 락을 잡기 전에 거절한다.
         require(fromAccountId != toAccountId) { "같은 계좌로는 이체할 수 없습니다." }
+        accountRepository.validateUserAccountOwner(accountId = fromAccountId, memberId = memberId)
 
         // 1. 이미 처리된 키면 락을 잡지 않고 처음 결과를 돌려준다
         findTransferByIdempotencyKey(fromAccountId, toAccountId, amount, idempotencyKey)?.let { return it }
@@ -54,9 +59,9 @@ class TransferService(
         // 3. 락 획득 후 같은 idempotency_key 요청이 처리됐을 수 있으므로 중복 여부를 다시 확인한다
         findTransferByIdempotencyKey(fromAccountId, toAccountId, amount, idempotencyKey)?.let { return it }
 
-        // 4. 외부 시스템을 통한 이체는 USER 계좌끼리만 허용한다.
-        if (from.isSystem) throw SystemAccountNotAllowedException(fromAccountId)
+        // 4. 이체는 다른 회원의 USER 계좌로만 허용한다.
         if (to.isSystem) throw SystemAccountNotAllowedException(toAccountId)
+        require(to.member?.id != memberId) { "본인 계좌로는 이체할 수 없습니다. (id: $toAccountId)" }
 
         // 5. 중복된 거래 이력이 없다면 이체를 진행한다
         from.withdraw(amount)

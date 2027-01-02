@@ -20,5 +20,5 @@
 ## 결과
 - 다른 회원의 id를 알고 있는 사용자라도 ledger API를 직접 호출할 수 없다.
 - ledger는 헤더 값을 다시 인증하지 않는다. 직접 호출을 막는 기능은 ledger 코드에 없으므로 배포 환경에서 보장해야 한다.
-- Account API는 후속 작업 전까지 이 결정이 적용되지 않는다. `POST /accounts`는 아직 요청 본문으로 `memberId`를 받는다.
+- Account API와 이체에는 [0011](0011-account-owner-verification.md)에서 적용했다.
 - 헤더 누락과 형식 오류, 없는 회원의 응답은 `MemberControllerTest`가 확인한다.

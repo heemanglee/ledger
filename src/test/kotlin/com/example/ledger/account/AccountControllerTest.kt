@@ -1,16 +1,16 @@
 package com.example.ledger.account
 
 import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
+import com.example.ledger.common.MEMBER_ID_HEADER
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.newIdempotencyKey
+import com.example.ledger.support.ownerIdOf
 import com.example.ledger.support.saveOwner
 import com.example.ledger.support.systemAccount
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
 import com.fasterxml.jackson.databind.ObjectMapper
-import org.hamcrest.Matchers.hasKey
 import org.hamcrest.Matchers.hasSize
-import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
@@ -49,15 +49,32 @@ class AccountControllerTest {
     private fun createAccount(): Long {
         val body =
             mockMvc
-                .perform(
-                    post("/accounts")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""{"memberId": ${memberRepository.saveOwner()}}"""),
-                ).andExpect(status().isCreated)
+                .perform(post("/accounts").header(MEMBER_ID_HEADER, memberRepository.saveOwner()))
+                .andExpect(status().isCreated)
                 .andReturn()
                 .response.contentAsString
         return objectMapper.readTree(body)["id"].asLong()
     }
+
+    // 아래 요청 함수는 memberId를 지정하지 않으면 계좌의 소유주로 요청한다.
+
+    private fun getAccount(
+        id: Long,
+        memberId: Long = accountRepository.ownerIdOf(id),
+    ) = mockMvc.perform(get("/accounts/$id").header(MEMBER_ID_HEADER, memberId))
+
+    private fun getTransactions(
+        id: Long,
+        type: String? = null,
+        memberId: Long = accountRepository.ownerIdOf(id),
+    ): ResultActions {
+        val request = get("/accounts/$id/transactions").header(MEMBER_ID_HEADER, memberId)
+        type?.let { request.param("type", it) }
+        return mockMvc.perform(request)
+    }
+
+    // SYSTEM 계좌는 API로 조회할 수 없으므로 Repository로 읽는다
+    private fun systemBalance() = accountRepository.systemAccount().balance
 
     private fun amount(value: Long) = """{"amount": $value}"""
 
@@ -66,8 +83,13 @@ class AccountControllerTest {
         id: Long,
         value: Long,
         idempotencyKey: String? = newIdempotencyKey(),
+        memberId: Long = accountRepository.ownerIdOf(id),
     ): ResultActions {
-        val request = post("/accounts/$id/deposit").contentType(MediaType.APPLICATION_JSON).content(amount(value))
+        val request =
+            post("/accounts/$id/deposit")
+                .header(MEMBER_ID_HEADER, memberId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(amount(value))
         idempotencyKey?.let { request.header(IDEMPOTENCY_KEY_HEADER, it) }
         return mockMvc.perform(request)
     }
@@ -80,21 +102,24 @@ class AccountControllerTest {
         id: Long,
         value: Long,
         idempotencyKey: String? = newIdempotencyKey(),
+        memberId: Long = accountRepository.ownerIdOf(id),
     ): ResultActions {
-        val request = post("/accounts/$id/withdraw").contentType(MediaType.APPLICATION_JSON).content(amount(value))
+        val request =
+            post("/accounts/$id/withdraw")
+                .header(MEMBER_ID_HEADER, memberId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(amount(value))
         idempotencyKey?.let { request.header(IDEMPOTENCY_KEY_HEADER, it) }
         return mockMvc.perform(request)
     }
 
     // ---- 계좌 생성 ----
 
-    private fun createAccountRequest(body: String) =
-        mockMvc.perform(post("/accounts").contentType(MediaType.APPLICATION_JSON).content(body))
-
     @Test
     fun `계좌를 생성하면 상태 코드 201과 소유 회원 id, 잔액 0을 돌려준다`() {
         val memberId = memberRepository.saveOwner()
-        createAccountRequest("""{"memberId": $memberId}""")
+        mockMvc
+            .perform(post("/accounts").header(MEMBER_ID_HEADER, memberId))
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.id").isNumber)
             .andExpect(jsonPath("$.type").value("USER"))
@@ -103,25 +128,25 @@ class AccountControllerTest {
     }
 
     @Test
-    fun `요청 본문에 type을 SYSTEM으로 넣어도 USER 계좌가 만들어진다`() {
-        // CreateAccountRequest에는 type이 없으므로 Jackson이 모르는 필드로 보고 무시한다
+    fun `요청 본문에 다른 회원의 memberId나 type을 넣어도 헤더의 회원이 소유한 USER 계좌가 만들어진다`() {
+        // 계좌 개설은 본문을 읽지 않는다
         val memberId = memberRepository.saveOwner()
-        createAccountRequest("""{"memberId": $memberId, "type": "SYSTEM"}""")
-            .andExpect(status().isCreated)
+        val otherId = memberRepository.saveOwner()
+        mockMvc
+            .perform(
+                post("/accounts")
+                    .header(MEMBER_ID_HEADER, memberId)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"memberId": $otherId, "type": "SYSTEM"}"""),
+            ).andExpect(status().isCreated)
             .andExpect(jsonPath("$.type").value("USER"))
             .andExpect(jsonPath("$.memberId").value(memberId))
     }
 
     @Test
-    fun `memberId 없이 계좌를 생성하면 400`() {
-        createAccountRequest("{}")
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.message").value("회원 id는 필수입니다."))
-    }
-
-    @Test
     fun `없는 회원으로 계좌를 생성하면 404`() {
-        createAccountRequest("""{"memberId": $missingId}""")
+        mockMvc
+            .perform(post("/accounts").header(MEMBER_ID_HEADER, missingId))
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.message").value("회원을 찾을 수 없습니다. (id: $missingId)"))
     }
@@ -148,7 +173,7 @@ class AccountControllerTest {
             .andExpect(jsonPath("$.status").value(400))
             .andExpect(jsonPath("$.message").value("금액은 0보다 커야 합니다."))
 
-        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(0))
+        assertEquals(0, systemBalance())
         assertEquals(0, transactionsOf(id).size)
         assertEquals(0, transactionsOf(systemId).size)
     }
@@ -172,8 +197,8 @@ class AccountControllerTest {
         deposit(id, 3_000).andExpect(status().isCreated)
 
         // 원장 전체에서 USER 잔액 합과 SYSTEM 잔액의 합은 항상 0이다
-        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(13_000))
-        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(-13_000))
+        getAccount(id).andExpect(jsonPath("$.balance").value(13_000))
+        assertEquals(-13_000, systemBalance())
 
         val deposits = transactionsOf(id)
         val withdraws = transactionsOf(systemId)
@@ -199,7 +224,7 @@ class AccountControllerTest {
         deposit(id, 1_000, idempotencyKey = null)
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.message").value("Idempotency-Key 헤더가 필요합니다."))
-        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(0))
+        getAccount(id).andExpect(jsonPath("$.balance").value(0))
     }
 
     @Test
@@ -228,8 +253,8 @@ class AccountControllerTest {
                 .response.contentAsString
 
         assertEquals(objectMapper.readTree(first), objectMapper.readTree(second))
-        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(5_000))
-        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(-5_000))
+        getAccount(id).andExpect(jsonPath("$.balance").value(5_000))
+        assertEquals(-5_000, systemBalance())
         assertEquals(1, transactionsOf(id).size)
         assertEquals(1, transactionsOf(systemId).size)
     }
@@ -243,7 +268,7 @@ class AccountControllerTest {
         deposit(id, 6_000, key)
             .andExpect(status().isConflict)
             .andExpect(jsonPath("$.message").value("같은 Idempotency-Key로 다른 요청이 이미 처리되었습니다. (key: $key)"))
-        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(5_000))
+        getAccount(id).andExpect(jsonPath("$.balance").value(5_000))
     }
 
     @Test
@@ -255,8 +280,8 @@ class AccountControllerTest {
         deposit(a, 1_000, key).andExpect(status().isCreated)
         deposit(b, 2_000, key).andExpect(status().isCreated)
 
-        mockMvc.perform(get("/accounts/$a")).andExpect(jsonPath("$.balance").value(1_000))
-        mockMvc.perform(get("/accounts/$b")).andExpect(jsonPath("$.balance").value(2_000))
+        getAccount(a).andExpect(jsonPath("$.balance").value(1_000))
+        getAccount(b).andExpect(jsonPath("$.balance").value(2_000))
     }
 
     @Test
@@ -268,7 +293,7 @@ class AccountControllerTest {
         transfer(a, b, 1_000, key).andExpect(status().isCreated)
 
         deposit(a, 1_000, key).andExpect(status().isConflict)
-        mockMvc.perform(get("/accounts/$a")).andExpect(jsonPath("$.balance").value(9_000))
+        getAccount(a).andExpect(jsonPath("$.balance").value(9_000))
     }
 
     @Test
@@ -280,8 +305,8 @@ class AccountControllerTest {
 
         // 입금 키로 찾은 DEPOSIT에는 짝인 TRANSFER_IN이 없으므로, 종류 검사가 없으면 IllegalStateException(500)이 난다
         transfer(a, b, 1_000, key).andExpect(status().isConflict)
-        mockMvc.perform(get("/accounts/$a")).andExpect(jsonPath("$.balance").value(10_000))
-        mockMvc.perform(get("/accounts/$b")).andExpect(jsonPath("$.balance").value(0))
+        getAccount(a).andExpect(jsonPath("$.balance").value(10_000))
+        getAccount(b).andExpect(jsonPath("$.balance").value(0))
     }
 
     private fun transfer(
@@ -291,6 +316,7 @@ class AccountControllerTest {
         idempotencyKey: String,
     ) = mockMvc.perform(
         post("/transfers")
+            .header(MEMBER_ID_HEADER, accountRepository.ownerIdOf(from))
             .contentType(MediaType.APPLICATION_JSON)
             .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
             .content("""{"fromAccountId": $from, "toAccountId": $to, "amount": $amount}"""),
@@ -326,8 +352,8 @@ class AccountControllerTest {
             .andExpect(jsonPath("$.status").value(409))
 
         // 실패한 출금이 부분적으로라도 반영되지 않았는지 확인한다
-        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(1_000))
-        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(-1_000))
+        getAccount(id).andExpect(jsonPath("$.balance").value(1_000))
+        assertEquals(-1_000, systemBalance())
         // 초기 입금의 쌍 기록만 있고 출금 기록은 0건이다
         assertEquals(listOf(TransactionType.DEPOSIT), transactionsOf(id).map { it.type })
         assertEquals(listOf(TransactionType.WITHDRAW), transactionsOf(systemId).map { it.type })
@@ -356,7 +382,7 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.message").value("금액은 1원 이상 1억원 이하여야 합니다. (요청: $value)"))
         }
 
-        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(200_000_000))
+        getAccount(id).andExpect(jsonPath("$.balance").value(200_000_000))
         assertEquals(listOf(TransactionType.DEPOSIT), transactionsOf(id).map { it.type })
     }
 
@@ -390,20 +416,19 @@ class AccountControllerTest {
         assertEquals(10_000, systemDeposit.amount)
         assertEquals(20_000, userWithdraw.balanceAfter)
         assertEquals(-20_000, systemDeposit.balanceAfter)
-        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(20_000))
-        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(-20_000))
+        getAccount(id).andExpect(jsonPath("$.balance").value(20_000))
+        assertEquals(-20_000, systemBalance())
     }
 
     @Test
     fun `입금 후 전액 출금하면 USER와 SYSTEM 잔액이 모두 원래대로 돌아온다`() {
         val id = createAccount()
-        val systemId = accountRepository.systemAccount().id!!
 
         deposit(id, 10_000).andExpect(status().isCreated)
         withdraw(id, 10_000).andExpect(status().isCreated)
 
-        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(0))
-        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(0))
+        getAccount(id).andExpect(jsonPath("$.balance").value(0))
+        assertEquals(0, systemBalance())
     }
 
     // ---- 출금 멱등성 ----
@@ -411,8 +436,8 @@ class AccountControllerTest {
     // 초기 입금 10,000원의 쌍 기록만 남아 있고 출금은 전혀 반영되지 않았는지 확인한다
     private fun assertOnlyInitialDeposit(id: Long) {
         val systemId = accountRepository.systemAccount().id!!
-        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(10_000))
-        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(-10_000))
+        getAccount(id).andExpect(jsonPath("$.balance").value(10_000))
+        assertEquals(-10_000, systemBalance())
         assertEquals(1, transactionsOf(id).size)
         assertEquals(1, transactionsOf(systemId).size)
     }
@@ -471,8 +496,8 @@ class AccountControllerTest {
             }
 
         assertEquals(objectMapper.readTree(first), objectMapper.readTree(second))
-        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(0))
-        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(0))
+        getAccount(id).andExpect(jsonPath("$.balance").value(0))
+        assertEquals(0, systemBalance())
         // 초기 입금 1건과 출금 1건
         assertEquals(2, transactionsOf(id).size)
         assertEquals(2, transactionsOf(systemId).size)
@@ -489,8 +514,8 @@ class AccountControllerTest {
         withdraw(id, 4_000, key)
             .andExpect(status().isConflict)
             .andExpect(jsonPath("$.message").value("같은 Idempotency-Key로 다른 요청이 이미 처리되었습니다. (key: $key)"))
-        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(7_000))
-        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(-7_000))
+        getAccount(id).andExpect(jsonPath("$.balance").value(7_000))
+        assertEquals(-7_000, systemBalance())
         assertEquals(2, transactionsOf(id).size)
         assertEquals(2, transactionsOf(systemId).size)
     }
@@ -512,32 +537,24 @@ class AccountControllerTest {
     fun `잔액 조회 성공`() {
         val id = createAccount()
         deposit(id, 5_000)
-        mockMvc
-            .perform(get("/accounts/$id"))
+        getAccount(id)
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.id").value(id))
-            .andExpect(jsonPath("$.memberId").isNumber)
+            .andExpect(jsonPath("$.memberId").value(accountRepository.ownerIdOf(id)))
             .andExpect(jsonPath("$.balance").value(5_000))
     }
 
     @Test
-    fun `SYSTEM 계좌를 조회하면 type은 SYSTEM, memberId는 null이다`() {
+    fun `SYSTEM 계좌는 소유 회원이 없으므로 누가 조회해도 404`() {
         val systemId = accountRepository.systemAccount().id!!
-        mockMvc
-            .perform(get("/accounts/$systemId"))
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$.id").value(systemId))
-            .andExpect(jsonPath("$.type").value("SYSTEM"))
-            // 키가 빠진 응답과 구분하려고 memberId 키가 있고 값이 null인지 함께 확인한다
-            .andExpect(jsonPath("$", hasKey("memberId")))
-            .andExpect(jsonPath("$.memberId").value(nullValue()))
-            .andExpect(jsonPath("$.balance").value(0))
+        getAccount(systemId, memberId = memberRepository.saveOwner())
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.message").value("계좌를 찾을 수 없습니다. (id: $systemId)"))
     }
 
     @Test
     fun `없는 계좌 조회는 404`() {
-        mockMvc
-            .perform(get("/accounts/$missingId"))
+        getAccount(missingId)
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.message").value("계좌를 찾을 수 없습니다. (id: $missingId)"))
     }
@@ -549,8 +566,7 @@ class AccountControllerTest {
         val id = createAccount()
         deposit(id, 10_000)
         withdraw(id, 3_000)
-        mockMvc
-            .perform(get("/accounts/$id/transactions"))
+        getTransactions(id)
             .andExpect(status().isOk)
             .andExpect(jsonPath("$", hasSize<Any>(2)))
             // createdAt이 같을 수 있어도 id desc가 2차 정렬이라 순서가 고정된다
@@ -564,8 +580,7 @@ class AccountControllerTest {
         deposit(id, 10_000)
         deposit(id, 2_000)
         withdraw(id, 3_000)
-        mockMvc
-            .perform(get("/accounts/$id/transactions").param("type", "DEPOSIT"))
+        getTransactions(id, type = "DEPOSIT")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$", hasSize<Any>(2)))
             .andExpect(
@@ -576,54 +591,117 @@ class AccountControllerTest {
     @Test
     fun `잘못된 type 값은 400`() {
         val id = createAccount()
-        mockMvc
-            .perform(get("/accounts/$id/transactions").param("type", "TRANSFER"))
+        getTransactions(id, type = "TRANSFER")
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.message").value("잘못된 요청 값입니다. (type: TRANSFER)"))
     }
 
     @Test
-    fun `SYSTEM 계좌의 거래 기록도 조회할 수 있다`() {
+    fun `SYSTEM 계좌의 거래 기록은 누가 조회해도 404`() {
         val systemId = accountRepository.systemAccount().id!!
-        deposit(createAccount(), 4_000).andExpect(status().isCreated)
-
-        // USER 계좌 입금의 짝인 SYSTEM WITHDRAW가 조회된다
-        mockMvc
-            .perform(get("/accounts/$systemId/transactions"))
-            .andExpect(status().isOk)
-            .andExpect(jsonPath("$", hasSize<Any>(1)))
-            .andExpect(jsonPath("$[0].type").value("WITHDRAW"))
-            .andExpect(jsonPath("$[0].amount").value(4_000))
-            .andExpect(jsonPath("$[0].balanceAfter").value(-4_000))
+        getTransactions(systemId, memberId = memberRepository.saveOwner())
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.message").value("계좌를 찾을 수 없습니다. (id: $systemId)"))
     }
 
     // ---- SYSTEM 계좌 입금과 출금 거절 ----
 
     @Test
-    fun `SYSTEM 계좌에 입금하면 400이고 잔액과 거래 기록은 그대로다`() {
+    fun `SYSTEM 계좌에 입금하면 없는 계좌와 같은 404이고 잔액과 거래 기록은 그대로다`() {
         val systemId = accountRepository.systemAccount().id!!
         deposit(systemId, 1_000)
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.message").value("시스템 계좌는 입금, 출금, 이체 대상으로 쓸 수 없습니다. (id: $systemId)"))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.message").value("계좌를 찾을 수 없습니다. (id: $systemId)"))
 
-        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(0))
-        mockMvc.perform(get("/accounts/$systemId/transactions")).andExpect(jsonPath("$", hasSize<Any>(0)))
+        assertEquals(0, systemBalance())
+        assertEquals(0, transactionsOf(systemId).size)
     }
 
     @Test
-    fun `SYSTEM 계좌에서 출금하면 400이고 잔액과 거래 기록은 그대로다`() {
+    fun `SYSTEM 계좌에서 출금하면 없는 계좌와 같은 404이고 잔액과 거래 기록은 그대로다`() {
         val systemId = accountRepository.systemAccount().id!!
         withdraw(systemId, 1_000)
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.message").value("시스템 계좌는 입금, 출금, 이체 대상으로 쓸 수 없습니다. (id: $systemId)"))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.message").value("계좌를 찾을 수 없습니다. (id: $systemId)"))
 
         // SYSTEM 계좌는 도메인 출금에서 음수 잔액을 허용하지만, API에서 거절되므로 잔액은 0 그대로다
-        mockMvc.perform(get("/accounts/$systemId")).andExpect(jsonPath("$.balance").value(0))
-        mockMvc.perform(get("/accounts/$systemId/transactions")).andExpect(jsonPath("$", hasSize<Any>(0)))
+        assertEquals(0, systemBalance())
+        assertEquals(0, transactionsOf(systemId).size)
     }
 
     @Test
     fun `없는 계좌의 거래 기록 조회는 404`() {
-        mockMvc.perform(get("/accounts/$missingId/transactions")).andExpect(status().isNotFound)
+        getTransactions(missingId).andExpect(status().isNotFound)
+    }
+
+    // ---- 소유주 검증 ----
+
+    @Test
+    fun `다른 회원의 계좌를 조회, 입금, 출금하면 없는 계좌와 같은 404이고 잔액과 거래 기록은 그대로다`() {
+        val id = createAccount()
+        deposit(id, 10_000).andExpect(status().isCreated)
+        val otherId = memberRepository.saveOwner()
+
+        listOf(
+            getAccount(id, memberId = otherId),
+            getTransactions(id, memberId = otherId),
+            deposit(id, 1_000, memberId = otherId),
+            withdraw(id, 1_000, memberId = otherId),
+        ).forEach {
+            it
+                .andExpect(status().isNotFound)
+                .andExpect(jsonPath("$.message").value("계좌를 찾을 수 없습니다. (id: $id)"))
+        }
+
+        assertOnlyInitialDeposit(id)
+    }
+
+    @Test
+    fun `다른 회원이 이미 처리된 입금이나 출금과 같은 요청을 보내면 처음 기록을 받지 못하고 404`() {
+        val id = createAccount()
+        val depositKey = newIdempotencyKey()
+        val withdrawKey = newIdempotencyKey()
+        deposit(id, 10_000, depositKey).andExpect(status().isCreated)
+        withdraw(id, 3_000, withdrawKey).andExpect(status().isCreated)
+        val otherId = memberRepository.saveOwner()
+
+        // 소유주 검증이 키 조회보다 늦으면 201과 함께 남의 거래 기록을 받는다
+        deposit(id, 10_000, depositKey, memberId = otherId).andExpect(status().isNotFound)
+        withdraw(id, 3_000, withdrawKey, memberId = otherId).andExpect(status().isNotFound)
+    }
+
+    private fun requestsWithoutMemberId(id: Long) =
+        listOf(
+            post("/accounts"),
+            get("/accounts/$id"),
+            get("/accounts/$id/transactions"),
+            post("/accounts/$id/deposit")
+                .header(IDEMPOTENCY_KEY_HEADER, newIdempotencyKey())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(amount(1_000)),
+            post("/accounts/$id/withdraw")
+                .header(IDEMPOTENCY_KEY_HEADER, newIdempotencyKey())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(amount(1_000)),
+        )
+
+    @Test
+    fun `X-Member-Id 헤더가 없으면 모든 계좌 API는 400`() {
+        requestsWithoutMemberId(createAccount()).forEach {
+            mockMvc
+                .perform(it)
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.message").value("X-Member-Id 헤더가 필요합니다."))
+        }
+    }
+
+    @Test
+    fun `X-Member-Id 헤더가 숫자가 아니면 모든 계좌 API는 400`() {
+        requestsWithoutMemberId(createAccount()).forEach {
+            mockMvc
+                .perform(it.header(MEMBER_ID_HEADER, "abc"))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.message").value("잘못된 요청 값입니다. (X-Member-Id: abc)"))
+        }
     }
 }

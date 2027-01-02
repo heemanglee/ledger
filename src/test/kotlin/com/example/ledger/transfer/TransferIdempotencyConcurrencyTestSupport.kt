@@ -6,6 +6,7 @@ import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.deleteAllTransactions
 import com.example.ledger.support.deleteAllUserAccounts
 import com.example.ledger.support.newIdempotencyKey
+import com.example.ledger.support.ownerIdOf
 import com.example.ledger.support.resetSystemAccountBalance
 import com.example.ledger.support.saveOwner
 import com.example.ledger.transaction.TransactionRepository
@@ -58,8 +59,9 @@ abstract class TransferIdempotencyConcurrencyTestSupport {
     }
 
     protected fun createAccount(initialBalance: Long = 0): Long {
-        val id = accountService.create(memberRepository.saveOwner()).id!!
-        if (initialBalance > 0) accountService.deposit(id, initialBalance, newIdempotencyKey())
+        val memberId = memberRepository.saveOwner()
+        val id = accountService.create(memberId).id!!
+        if (initialBalance > 0) accountService.deposit(memberId, id, initialBalance, newIdempotencyKey())
         return id
     }
 
@@ -87,6 +89,7 @@ abstract class TransferIdempotencyConcurrencyTestSupport {
         key: String,
         afterT1Commit: (t1: TransferResult) -> Unit,
     ) {
+        val memberId = accountRepository.ownerIdOf(from)
         val executor = Executors.newSingleThreadExecutor()
         try {
             val t2 =
@@ -103,7 +106,7 @@ abstract class TransferIdempotencyConcurrencyTestSupport {
 
                 val t1 =
                     executor
-                        .submit<TransferResult> { transferService.transfer(from, to, amount, key) }
+                        .submit<TransferResult> { transferService.transfer(memberId, from, to, amount, key) }
                         .get(10, TimeUnit.SECONDS)
                 println("[T1] 커밋 완료: TRANSFER_OUT id=${t1.transferOut.id}, TRANSFER_IN id=${t1.transferIn.id}")
 

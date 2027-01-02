@@ -5,6 +5,7 @@ import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.deleteAllTransactions
 import com.example.ledger.support.deleteAllUserAccounts
 import com.example.ledger.support.newIdempotencyKey
+import com.example.ledger.support.ownerIdOf
 import com.example.ledger.support.resetSystemAccountBalance
 import com.example.ledger.support.saveOwner
 import com.example.ledger.support.systemAccount
@@ -54,8 +55,9 @@ class AccountConcurrencyTest {
 
     @Test
     fun `잔액 10,000원 계좌에 1,000원 출금 20건을 동시에 요청하면 10건만 성공한다`() {
-        val accountId = accountService.create(memberRepository.saveOwner()).id!!
-        accountService.deposit(accountId, 10_000, newIdempotencyKey())
+        val memberId = memberRepository.saveOwner()
+        val accountId = accountService.create(memberId).id!!
+        accountService.deposit(memberId, accountId, 10_000, newIdempotencyKey())
 
         val threadCount = 20
         val executor = Executors.newFixedThreadPool(threadCount)
@@ -77,7 +79,7 @@ class AccountConcurrencyTest {
                     // start.await()도 값이 반환되어 작업자 스레드가 withdraw()를 호출할 수 있다.
                     start.await()
                     // 대기 중이던 20개의 스레드가 동시에 withdraw()를 호출한다
-                    accountService.withdraw(accountId, 1_000, newIdempotencyKey())
+                    accountService.withdraw(memberId, accountId, 1_000, newIdempotencyKey())
                     success.incrementAndGet()
                 } catch (e: InsufficientBalanceException) {
                     insufficient.incrementAndGet()
@@ -150,18 +152,19 @@ class AccountConcurrencyTest {
         val a = accountService.create(memberRepository.saveOwner()).id!!
         val b = accountService.create(memberRepository.saveOwner()).id!!
         val c = accountService.create(memberRepository.saveOwner()).id!!
+        val owners = listOf(a, b, c).associateWith { accountRepository.ownerIdOf(it) }
         val systemId = accountRepository.systemAccount().id!!
 
         // 입금은 USER → SYSTEM, 이체는 id가 작은 USER → 큰 USER 순서로 잠근다.
         // SYSTEM을 잡은 트랜잭션은 다른 락을 기다리지 않으므로, 이체가 잡은 USER 락과 엮여도 순환 대기가 생기지 않는다.
         val deposits =
             listOf(a, b, c).flatMap { id ->
-                List(10) { { accountService.deposit(id, 1_000, newIdempotencyKey()) } }
+                List(10) { { accountService.deposit(owners.getValue(id), id, 1_000, newIdempotencyKey()) } }
             }
         val transfers =
             List(10) { i ->
                 val (from, to) = if (i % 2 == 0) a to b else b to a
-                { transferService.transfer(from, to, 100, newIdempotencyKey()) }
+                { transferService.transfer(owners.getValue(from), from, to, 100, newIdempotencyKey()) }
             }
         val errors = runConcurrently(deposits + transfers)
 
@@ -185,14 +188,16 @@ class AccountConcurrencyTest {
 
     @Test
     fun `같은 계좌에 같은 키로 입금 10건을 동시에 요청하면 한 번만 반영되고 모두 같은 기록을 돌려받는다`() {
-        val accountId = accountService.create(memberRepository.saveOwner()).id!!
+        val memberId = memberRepository.saveOwner()
+        val accountId = accountService.create(memberId).id!!
         val systemId = accountRepository.systemAccount().id!!
         val key = newIdempotencyKey()
         val results = ConcurrentLinkedQueue<Long>()
 
         // 같은 키의 요청은 USER 락에서 차례로 처리된다. deposit()은 READ_COMMITTED라서 락 획득 후 재조회가
         // 먼저 커밋된 입금을 읽으므로, 뒤 요청은 유니크 제약까지 가지 않고 첫 요청의 기록을 그대로 돌려받는다.
-        val errors = runConcurrently(List(10) { { results += accountService.deposit(accountId, 5_000, key).id!! } })
+        val errors =
+            runConcurrently(List(10) { { results += accountService.deposit(memberId, accountId, 5_000, key).id!! } })
 
         assertEquals(emptyList(), errors.filterNotNull())
         assertEquals(10, results.size)
@@ -205,14 +210,16 @@ class AccountConcurrencyTest {
 
     @Test
     fun `같은 키로 전액 출금 10건을 동시에 요청하면 한 번만 반영되고 모두 같은 기록을 돌려받는다`() {
-        val accountId = accountService.create(memberRepository.saveOwner()).id!!
+        val memberId = memberRepository.saveOwner()
+        val accountId = accountService.create(memberId).id!!
         val systemId = accountRepository.systemAccount().id!!
-        accountService.deposit(accountId, 5_000, newIdempotencyKey())
+        accountService.deposit(memberId, accountId, 5_000, newIdempotencyKey())
         val key = newIdempotencyKey()
         val results = ConcurrentLinkedQueue<Long>()
 
         // 첫 출금 뒤 잔액이 0이므로, 락 획득 후 재조회가 잔액 검사보다 늦으면 뒤 요청은 잔액 부족으로 실패한다.
-        val errors = runConcurrently(List(10) { { results += accountService.withdraw(accountId, 5_000, key).id!! } })
+        val errors =
+            runConcurrently(List(10) { { results += accountService.withdraw(memberId, accountId, 5_000, key).id!! } })
 
         assertEquals(emptyList(), errors.filterNotNull())
         assertEquals(10, results.size)
@@ -228,17 +235,19 @@ class AccountConcurrencyTest {
     fun `같은 계좌들의 입금, 출금, 이체를 동시에 실행해도 데드락 없이 끝나고 원장 합계가 0이다`() {
         val a = accountService.create(memberRepository.saveOwner()).id!!
         val b = accountService.create(memberRepository.saveOwner()).id!!
+        val owners = listOf(a, b).associateWith { accountRepository.ownerIdOf(it) }
         val systemId = accountRepository.systemAccount().id!!
         // 실행 순서와 관계없이 잔액 부족이 나지 않을 만큼 넣어 둔다
-        listOf(a, b).forEach { accountService.deposit(it, 100_000, newIdempotencyKey()) }
+        owners.forEach { (id, memberId) -> accountService.deposit(memberId, id, 100_000, newIdempotencyKey()) }
 
         val tasks =
             List(10) { i ->
                 val (from, to) = if (i % 2 == 0) a to b else b to a
+                val memberId = owners.getValue(from)
                 listOf<() -> Any?>(
-                    { accountService.deposit(from, 1_000, newIdempotencyKey()) },
-                    { accountService.withdraw(from, 2_000, newIdempotencyKey()) },
-                    { transferService.transfer(from, to, 100, newIdempotencyKey()) },
+                    { accountService.deposit(memberId, from, 1_000, newIdempotencyKey()) },
+                    { accountService.withdraw(memberId, from, 2_000, newIdempotencyKey()) },
+                    { transferService.transfer(memberId, from, to, 100, newIdempotencyKey()) },
                 )
             }.flatten()
         val errors = runConcurrently(tasks)

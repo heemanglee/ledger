@@ -3,11 +3,13 @@ package com.example.ledger.transaction
 import com.example.ledger.account.AccountRepository
 import com.example.ledger.account.AccountService
 import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
+import com.example.ledger.common.MEMBER_ID_HEADER
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.assertLedgerConsistent
 import com.example.ledger.support.deleteAllTransactions
 import com.example.ledger.support.deleteAllUserAccounts
 import com.example.ledger.support.newIdempotencyKey
+import com.example.ledger.support.ownerIdOf
 import com.example.ledger.support.readLedger
 import com.example.ledger.support.resetSystemAccountBalance
 import com.example.ledger.support.saveOwner
@@ -67,13 +69,18 @@ class LedgerVerificationTest {
 
     private fun createAccount(): Long = accountService.create(memberRepository.saveOwner()).id!!
 
-    // key가 null이면 헤더를 넣지 않는다
+    // accountId 계좌(이체는 출금 계좌)의 소유주로 요청한다. key가 null이면 Idempotency-Key 헤더를 넣지 않는다
     private fun send(
+        accountId: Long,
         path: String,
         body: String,
         key: String?,
     ): MockHttpServletResponse {
-        val request = post(path).contentType(MediaType.APPLICATION_JSON).content(body)
+        val request =
+            post(path)
+                .header(MEMBER_ID_HEADER, accountRepository.ownerIdOf(accountId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
         key?.let { request.header(IDEMPOTENCY_KEY_HEADER, it) }
         return mockMvc.perform(request).andReturn().response
     }
@@ -82,20 +89,20 @@ class LedgerVerificationTest {
         id: Long,
         amount: Long,
         key: String? = newIdempotencyKey(),
-    ) = send("/accounts/$id/deposit", """{"amount": $amount}""", key)
+    ) = send(id, "/accounts/$id/deposit", """{"amount": $amount}""", key)
 
     private fun withdraw(
         id: Long,
         amount: Long,
         key: String? = newIdempotencyKey(),
-    ) = send("/accounts/$id/withdraw", """{"amount": $amount}""", key)
+    ) = send(id, "/accounts/$id/withdraw", """{"amount": $amount}""", key)
 
     private fun transfer(
         from: Long,
         to: Long,
         amount: Long,
         key: String? = newIdempotencyKey(),
-    ) = send("/transfers", """{"fromAccountId": $from, "toAccountId": $to, "amount": $amount}""", key)
+    ) = send(from, "/transfers", """{"fromAccountId": $from, "toAccountId": $to, "amount": $amount}""", key)
 
     private fun assertCreated(response: MockHttpServletResponse) =
         assertEquals(CREATED, response.status, response.contentAsString)
@@ -203,10 +210,10 @@ class LedgerVerificationTest {
         val system = accountRepository.systemAccount().id!!
         assertCreated(deposit(user, 10_000))
 
-        assertRejectedWithoutChange(BAD_REQUEST) { deposit(system, 1_000) }
-        assertRejectedWithoutChange(BAD_REQUEST) { withdraw(system, 1_000) }
-        assertRejectedWithoutChange(BAD_REQUEST) { transfer(user, system, 1_000) }
-        assertRejectedWithoutChange(BAD_REQUEST) { transfer(system, user, 1_000) }
+        assertRejectedWithoutChange(NOT_FOUND) { deposit(system, 1_000) }
+        assertRejectedWithoutChange(NOT_FOUND) { withdraw(system, 1_000) }
+        assertRejectedWithoutChange(NOT_FOUND) { transfer(user, system, 1_000) }
+        assertRejectedWithoutChange(NOT_FOUND) { transfer(system, user, 1_000) }
     }
 
     @Test

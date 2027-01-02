@@ -13,6 +13,7 @@ import com.example.ledger.common.EXAMPLE_WITHDRAW
 import com.example.ledger.common.ErrorResponse
 import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
 import com.example.ledger.common.MAX_AMOUNT_PER_TRANSACTION
+import com.example.ledger.common.MEMBER_ID_HEADER
 import com.example.ledger.common.MIN_AMOUNT_PER_TRANSACTION
 import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionType
@@ -25,7 +26,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
-import jakarta.validation.constraints.NotNull
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -71,8 +71,8 @@ class AccountController(
         ],
     )
     fun create(
-        @Valid @RequestBody request: CreateAccountRequest,
-    ): AccountResponse = AccountResponse.from(accountService.create(request.memberId!!))
+        @RequestHeader(MEMBER_ID_HEADER) memberId: Long,
+    ): AccountResponse = AccountResponse.from(accountService.create(memberId))
 
     @GetMapping("/{id}")
     @ResponseStatus(HttpStatus.OK)
@@ -91,7 +91,7 @@ class AccountController(
     )
     @ApiResponse(
         responseCode = "404",
-        description = "계좌를 찾을 수 없음",
+        description = "계좌가 없거나 본인 계좌가 아님",
         content = [
             Content(
                 schema = Schema(implementation = ErrorResponse::class),
@@ -102,8 +102,9 @@ class AccountController(
         ],
     )
     fun get(
+        @RequestHeader(MEMBER_ID_HEADER) memberId: Long,
         @PathVariable id: Long,
-    ): AccountResponse = AccountResponse.from(accountService.getAccount(id))
+    ): AccountResponse = AccountResponse.from(accountService.getAccount(memberId = memberId, accountId = id))
 
     @GetMapping("/{id}/transactions")
     @ResponseStatus(HttpStatus.OK)
@@ -122,7 +123,7 @@ class AccountController(
     )
     @ApiResponse(
         responseCode = "404",
-        description = "계좌를 찾을 수 없음",
+        description = "계좌가 없거나 본인 계좌가 아님",
         content = [
             Content(
                 schema = Schema(implementation = ErrorResponse::class),
@@ -133,9 +134,13 @@ class AccountController(
         ],
     )
     fun transactions(
+        @RequestHeader(MEMBER_ID_HEADER) memberId: Long,
         @PathVariable id: Long,
         @RequestParam(required = false) type: TransactionType?,
-    ): List<TransactionResponse> = accountService.getTransactions(id, type).map { TransactionResponse.from(it) }
+    ): List<TransactionResponse> =
+        accountService
+            .getTransactions(memberId = memberId, accountId = id, type = type)
+            .map { TransactionResponse.from(it) }
 
     @PostMapping("/{id}/deposit")
     @ResponseStatus(HttpStatus.CREATED)
@@ -154,7 +159,7 @@ class AccountController(
     )
     @ApiResponse(
         responseCode = "404",
-        description = "계좌를 찾을 수 없음",
+        description = "계좌가 없거나 본인 계좌가 아님",
         content = [
             Content(
                 schema = Schema(implementation = ErrorResponse::class),
@@ -177,10 +182,19 @@ class AccountController(
         ],
     )
     fun deposit(
+        @RequestHeader(MEMBER_ID_HEADER) memberId: Long,
         @PathVariable id: Long,
         @RequestHeader(IDEMPOTENCY_KEY_HEADER) idempotencyKey: String,
         @RequestBody request: DepositRequest,
-    ): TransactionResponse = TransactionResponse.from(accountService.deposit(id, request.amount, idempotencyKey))
+    ): TransactionResponse =
+        TransactionResponse.from(
+            accountService.deposit(
+                memberId = memberId,
+                accountId = id,
+                amount = request.amount,
+                idempotencyKey = idempotencyKey,
+            ),
+        )
 
     @PostMapping("/{id}/withdraw")
     @ResponseStatus(HttpStatus.CREATED)
@@ -199,7 +213,7 @@ class AccountController(
     )
     @ApiResponse(
         responseCode = "404",
-        description = "계좌를 찾을 수 없음",
+        description = "계좌가 없거나 본인 계좌가 아님",
         content = [
             Content(
                 schema = Schema(implementation = ErrorResponse::class),
@@ -223,16 +237,20 @@ class AccountController(
         ],
     )
     fun withdraw(
+        @RequestHeader(MEMBER_ID_HEADER) memberId: Long,
         @PathVariable id: Long,
         @RequestHeader(IDEMPOTENCY_KEY_HEADER) idempotencyKey: String,
         @Valid @RequestBody request: WithdrawRequest,
-    ): TransactionResponse = TransactionResponse.from(accountService.withdraw(id, request.amount, idempotencyKey))
+    ): TransactionResponse =
+        TransactionResponse.from(
+            accountService.withdraw(
+                memberId = memberId,
+                accountId = id,
+                amount = request.amount,
+                idempotencyKey = idempotencyKey,
+            ),
+        )
 }
-
-data class CreateAccountRequest(
-    @field:NotNull(message = "회원 id는 필수입니다.")
-    val memberId: Long?,
-)
 
 data class DepositRequest(
     val amount: Long,

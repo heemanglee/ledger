@@ -3,7 +3,6 @@ package com.example.ledger.account
 import com.example.ledger.common.AccountNotFoundException
 import com.example.ledger.common.IdempotencyKeyConflictException
 import com.example.ledger.common.MemberNotFoundException
-import com.example.ledger.common.SystemAccountNotAllowedException
 import com.example.ledger.common.validateIdempotencyKey
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.transaction.Transaction
@@ -44,19 +43,22 @@ class AccountService(
      * DEPOSIT insert에서 유니크 제약 위반이 난다. READ_COMMITTED는 SELECT마다 read view를 새로 만든다.
      *
      * @return USER 계좌의 DEPOSIT 기록. 같은 Idempotency-Key로 이미 처리된 입금이면 그때의 기록이다.
+     * @throws AccountNotFoundException 계좌가 없거나 [memberId] 회원의 계좌가 아닐 때
      * @throws IdempotencyKeyConflictException 같은 키로 처리된 기록이 입금이 아니거나 금액이 다를 때
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     fun deposit(
+        memberId: Long,
         accountId: Long,
         amount: Long,
         idempotencyKey: String,
     ): Transaction {
         validateIdempotencyKey(idempotencyKey)
+        accountRepository.validateUserAccountOwner(accountId = accountId, memberId = memberId)
 
         findProcessedTransaction(accountId, TransactionType.DEPOSIT, amount, idempotencyKey)?.let { return it }
 
-        val account = findUserAccountForUpdate(accountId)
+        val account = findForUpdate(accountId)
 
         // 같은 키의 요청이 먼저 USER 락을 잡고 커밋했을 수 있으므로 락 획득 후 다시 확인한다.
         findProcessedTransaction(accountId, TransactionType.DEPOSIT, amount, idempotencyKey)?.let { return it }
@@ -85,19 +87,22 @@ class AccountService(
      * 락 순서(USER → SYSTEM), 저장 순서(SYSTEM 기록 → USER 기록), 격리 수준(READ_COMMITTED)은 [deposit]과 같다.
      *
      * @return USER 계좌의 WITHDRAW 기록. 같은 Idempotency-Key로 이미 처리된 출금이면 그때의 기록이다.
+     * @throws AccountNotFoundException 계좌가 없거나 [memberId] 회원의 계좌가 아닐 때
      * @throws IdempotencyKeyConflictException 같은 키로 처리된 기록이 출금이 아니거나 금액이 다를 때
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     fun withdraw(
+        memberId: Long,
         accountId: Long,
         amount: Long,
         idempotencyKey: String,
     ): Transaction {
         validateIdempotencyKey(idempotencyKey)
+        accountRepository.validateUserAccountOwner(accountId = accountId, memberId = memberId)
 
         findProcessedTransaction(accountId, TransactionType.WITHDRAW, amount, idempotencyKey)?.let { return it }
 
-        val account = findUserAccountForUpdate(accountId)
+        val account = findForUpdate(accountId)
 
         // 원장에 기록하기 전에 다른 트랜잭션에서 처리했는지 한번더 확인한다.
         findProcessedTransaction(accountId, TransactionType.WITHDRAW, amount, idempotencyKey)?.let { return it }
@@ -122,15 +127,21 @@ class AccountService(
     }
 
     @Transactional(readOnly = true)
-    fun getAccount(accountId: Long): Account =
-        accountRepository.findById(accountId).orElseThrow { AccountNotFoundException(accountId) }
+    fun getAccount(
+        memberId: Long,
+        accountId: Long,
+    ): Account {
+        accountRepository.validateUserAccountOwner(accountId = accountId, memberId = memberId)
+        return accountRepository.findById(accountId).orElseThrow { AccountNotFoundException(accountId) }
+    }
 
     @Transactional(readOnly = true)
     fun getTransactions(
+        memberId: Long,
         accountId: Long,
         type: TransactionType?,
     ): List<Transaction> {
-        if (!accountRepository.existsById(accountId)) throw AccountNotFoundException(accountId)
+        accountRepository.validateUserAccountOwner(accountId = accountId, memberId = memberId)
 
         return if (type == null) { // type이 null이면 필터 없이 입금과 출금 둘 다 조회한다.
             transactionRepository.findByAccountIdOrderByCreatedAtDescIdDesc(accountId)
@@ -139,12 +150,8 @@ class AccountService(
         }
     }
 
-    // 외부 시스템을 통한 입금과 출금은 USER 계좌에만 허용한다.
-    private fun findUserAccountForUpdate(accountId: Long): Account {
-        val account = accountRepository.findByIdForUpdate(accountId) ?: throw AccountNotFoundException(accountId)
-        if (account.isSystem) throw SystemAccountNotAllowedException(accountId)
-        return account
-    }
+    private fun findForUpdate(accountId: Long): Account =
+        accountRepository.findByIdForUpdate(accountId) ?: throw AccountNotFoundException(accountId)
 
     // SYSTEM 계좌는 id로만 잠근다. type 조건으로 FOR UPDATE를 걸면 인덱스가 없어 스캔한 모든 계좌 행이 잠긴다.
     private fun findSystemAccountForUpdate(): Account =

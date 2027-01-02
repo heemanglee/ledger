@@ -1,7 +1,10 @@
 package com.example.ledger.transfer
 
+import com.example.ledger.account.AccountRepository
 import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
+import com.example.ledger.common.MEMBER_ID_HEADER
 import com.example.ledger.member.MemberRepository
+import com.example.ledger.support.ownerIdOf
 import com.example.ledger.support.saveOwner
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.hamcrest.Matchers.hasSize
@@ -28,16 +31,18 @@ class TransferControllerTest {
 
     @Autowired lateinit var memberRepository: MemberRepository
 
+    @Autowired lateinit var accountRepository: AccountRepository
+
     private val missingId = 999_999L
 
-    private fun createAccount(initialBalance: Long = 0): Long {
+    private fun createAccount(
+        initialBalance: Long = 0,
+        memberId: Long = memberRepository.saveOwner(),
+    ): Long {
         val body =
             mockMvc
-                .perform(
-                    post("/accounts")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""{"memberId": ${memberRepository.saveOwner()}}"""),
-                ).andExpect(status().isCreated)
+                .perform(post("/accounts").header(MEMBER_ID_HEADER, memberId))
+                .andExpect(status().isCreated)
                 .andReturn()
                 .response.contentAsString
         val id = objectMapper.readTree(body)["id"].asLong()
@@ -47,6 +52,7 @@ class TransferControllerTest {
                     post(
                         "/accounts/$id/deposit",
                     ).contentType(MediaType.APPLICATION_JSON)
+                        .header(MEMBER_ID_HEADER, memberId)
                         .header(IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString())
                         .content("""{"amount": $initialBalance}"""),
                 ).andExpect(status().isCreated)
@@ -58,14 +64,22 @@ class TransferControllerTest {
         from: Long,
         to: Long,
         amount: Long,
-    ) = mockMvc.perform(
-        post("/transfers")
-            .header(IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString())
-            .contentType(MediaType.APPLICATION_JSON)
-            .content("""{"fromAccountId": $from, "toAccountId": $to, "amount": $amount}"""),
-    )
+        memberId: Long = accountRepository.ownerIdOf(from),
+    ) = mockMvc.perform(transferRequest(from, to, amount).header(MEMBER_ID_HEADER, memberId))
 
-    private fun balanceOf(id: Long) = get("/accounts/$id")
+    private fun transferRequest(
+        from: Long,
+        to: Long,
+        amount: Long,
+    ) = post("/transfers")
+        .header(IDEMPOTENCY_KEY_HEADER, UUID.randomUUID().toString())
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("""{"fromAccountId": $from, "toAccountId": $to, "amount": $amount}""")
+
+    private fun balanceOf(id: Long) = get("/accounts/$id").header(MEMBER_ID_HEADER, accountRepository.ownerIdOf(id))
+
+    private fun transactionsOf(id: Long) =
+        get("/accounts/$id/transactions").header(MEMBER_ID_HEADER, accountRepository.ownerIdOf(id))
 
     @Test
     fun `이체 성공 시 양쪽 잔액이 바뀌고 TRANSFER_OUT과 TRANSFER_IN이 기록된다`() {
@@ -85,10 +99,10 @@ class TransferControllerTest {
         mockMvc.perform(balanceOf(a)).andExpect(jsonPath("$.balance").value(7_000))
         mockMvc.perform(balanceOf(b)).andExpect(jsonPath("$.balance").value(5_000))
         mockMvc
-            .perform(get("/accounts/$a/transactions").param("type", "TRANSFER_OUT"))
+            .perform(transactionsOf(a).param("type", "TRANSFER_OUT"))
             .andExpect(jsonPath("$", hasSize<Any>(1)))
         mockMvc
-            .perform(get("/accounts/$b/transactions").param("type", "TRANSFER_IN"))
+            .perform(transactionsOf(b).param("type", "TRANSFER_IN"))
             .andExpect(jsonPath("$", hasSize<Any>(1)))
     }
 
@@ -110,7 +124,7 @@ class TransferControllerTest {
         transfer(a, a, 1_000)
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.message").value("같은 계좌로는 이체할 수 없습니다."))
-        mockMvc.perform(get("/accounts/$a/transactions")).andExpect(jsonPath("$", hasSize<Any>(1)))
+        mockMvc.perform(transactionsOf(a)).andExpect(jsonPath("$", hasSize<Any>(1)))
     }
 
     @Test
@@ -158,5 +172,52 @@ class TransferControllerTest {
         transfer(missingId, a, 1_000).andExpect(status().isNotFound)
         transfer(a, missingId, 1_000).andExpect(status().isNotFound)
         mockMvc.perform(balanceOf(a)).andExpect(jsonPath("$.balance").value(1_000))
+    }
+
+    // ---- 소유주 검증 ----
+
+    @Test
+    fun `다른 회원의 계좌에서 이체하면 없는 계좌와 같은 404이고 양쪽 잔액은 그대로다`() {
+        val a = createAccount(10_000)
+        val b = createAccount()
+
+        // 입금 계좌의 소유주가 남의 계좌에서 자기 계좌로 이체를 시도한다
+        transfer(a, b, 3_000, memberId = accountRepository.ownerIdOf(b))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.message").value("계좌를 찾을 수 없습니다. (id: $a)"))
+
+        mockMvc.perform(balanceOf(a)).andExpect(jsonPath("$.balance").value(10_000))
+        mockMvc.perform(balanceOf(b)).andExpect(jsonPath("$.balance").value(0))
+    }
+
+    @Test
+    fun `본인의 다른 계좌로 이체하면 400이고 양쪽 잔액은 그대로다`() {
+        val memberId = memberRepository.saveOwner()
+        val a = createAccount(10_000, memberId)
+        val b = createAccount(memberId = memberId)
+
+        transfer(a, b, 3_000)
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("본인 계좌로는 이체할 수 없습니다. (id: $b)"))
+
+        mockMvc.perform(balanceOf(a)).andExpect(jsonPath("$.balance").value(10_000))
+        mockMvc.perform(balanceOf(b)).andExpect(jsonPath("$.balance").value(0))
+    }
+
+    @Test
+    fun `X-Member-Id 헤더가 없거나 숫자가 아니면 이체는 400`() {
+        val a = createAccount(10_000)
+        val b = createAccount()
+
+        mockMvc
+            .perform(transferRequest(a, b, 3_000))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("X-Member-Id 헤더가 필요합니다."))
+        mockMvc
+            .perform(transferRequest(a, b, 3_000).header(MEMBER_ID_HEADER, "abc"))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("잘못된 요청 값입니다. (X-Member-Id: abc)"))
+
+        mockMvc.perform(balanceOf(a)).andExpect(jsonPath("$.balance").value(10_000))
     }
 }

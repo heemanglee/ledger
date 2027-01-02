@@ -5,6 +5,7 @@ import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.saveOwner
 import com.example.ledger.support.systemAccount
 import jakarta.persistence.EntityManager
+import org.hibernate.Hibernate
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -12,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.annotation.Transactional
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -71,6 +73,21 @@ class SystemAccountTest {
         assertEquals(AccountType.SYSTEM, reloaded.type)
         assertTrue(reloaded.isSystem)
         assertNull(reloaded.member)
+    }
+
+    @Test
+    fun `USER 계좌의 소유 회원 id를 읽어도 회원을 조회하지 않는다`() {
+        val memberId = memberRepository.saveOwner()
+        val accountId = accountService.create(memberId).id!!
+        // 저장할 때 넣은 Member 객체가 아니라 DB에서 로딩할 때 만들어지는 프록시를 확인해야 하므로 영속성 컨텍스트를 비운다
+        entityManager.flush()
+        entityManager.clear()
+
+        val reloaded = accountRepository.findById(accountId).get()
+
+        // 프록시는 accounts.member_id를 id로 가지고 있어서, id만 읽으면 초기화(members 조회)되지 않는다
+        assertEquals(memberId, reloaded.member?.id)
+        assertFalse(Hibernate.isInitialized(reloaded.member))
     }
 
     @Test

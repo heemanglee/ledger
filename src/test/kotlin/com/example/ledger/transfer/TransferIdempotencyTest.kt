@@ -3,10 +3,12 @@ package com.example.ledger.transfer
 import com.example.ledger.account.AccountRepository
 import com.example.ledger.account.AccountService
 import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
+import com.example.ledger.common.MEMBER_ID_HEADER
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.deleteAllTransactions
 import com.example.ledger.support.deleteAllUserAccounts
 import com.example.ledger.support.newIdempotencyKey
+import com.example.ledger.support.ownerIdOf
 import com.example.ledger.support.resetSystemAccountBalance
 import com.example.ledger.support.saveOwner
 import com.example.ledger.transaction.TransactionRepository
@@ -57,8 +59,9 @@ class TransferIdempotencyTest {
     }
 
     private fun createAccount(initialBalance: Long = 0): Long {
-        val id = accountService.create(memberRepository.saveOwner()).id!!
-        if (initialBalance > 0) accountService.deposit(id, initialBalance, newIdempotencyKey())
+        val memberId = memberRepository.saveOwner()
+        val id = accountService.create(memberId).id!!
+        if (initialBalance > 0) accountService.deposit(memberId, id, initialBalance, newIdempotencyKey())
         return id
     }
 
@@ -67,9 +70,11 @@ class TransferIdempotencyTest {
         to: Long,
         amount: Long,
         idempotencyKey: String?,
+        memberId: Long = accountRepository.ownerIdOf(from),
     ): ResultActions {
         val request =
             post("/transfers")
+                .header(MEMBER_ID_HEADER, memberId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""{"fromAccountId": $from, "toAccountId": $to, "amount": $amount}""")
         idempotencyKey?.let { request.header(IDEMPOTENCY_KEY_HEADER, it) }
@@ -114,6 +119,19 @@ class TransferIdempotencyTest {
         assertEquals(out.id, inn.counterpartId)
         assertEquals(null, inn.idempotencyKey)
         assertEquals(b, inn.accountId)
+    }
+
+    @Test
+    fun `다른 회원이 이미 처리된 이체와 같은 요청을 보내면 처음 기록을 받지 못하고 404`() {
+        val a = createAccount(10_000)
+        val b = createAccount()
+        val key = UUID.randomUUID().toString()
+        transfer(a, b, 3_000, key).andExpect(status().isCreated)
+
+        // 소유주 검증이 키 조회보다 늦으면 201과 함께 남의 이체 기록을 받는다
+        transfer(a, b, 3_000, key, memberId = accountRepository.ownerIdOf(b))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.message").value("계좌를 찾을 수 없습니다. (id: $a)"))
     }
 
     @Test

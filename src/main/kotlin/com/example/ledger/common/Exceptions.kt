@@ -22,7 +22,8 @@ class IdempotencyKeyConflictException(
     idempotencyKey: String,
 ) : RuntimeException("같은 Idempotency-Key로 다른 요청이 이미 처리되었습니다. (key: $idempotencyKey)")
 
-// SYSTEM 계좌는 조회만 허용하고, 외부 시스템으로 입금, 출금, 이체 대상으로는 쓸 수 없다.
+// SYSTEM 계좌는 API로 조회하거나 입금, 출금, 이체의 대상으로 쓸 수 없다.
+// 이 메시지는 서버 로그에만 남긴다. 클라이언트에는 GlobalExceptionHandler가 없는 계좌와 같은 404로 응답한다.
 class SystemAccountNotAllowedException(
-    accountId: Long,
-) : RuntimeException("시스템 계좌는 입금, 출금, 이체 대상으로 쓸 수 없습니다. (id: $accountId)")
+    val accountId: Long,
+) : RuntimeException("시스템 계좌는 API로 사용할 수 없습니다. (id: $accountId)")

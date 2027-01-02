@@ -16,6 +16,12 @@ fun AccountRepository.deleteAllUserAccounts() = deleteAllInBatch(findByTypeOrder
 fun AccountRepository.systemAccount(): Account = findByTypeOrderByIdAsc(AccountType.SYSTEM).single()
 
 /**
+ * 계좌 소유주로 요청할 때 X-Member-Id로 보낼 회원 id.
+ * 없는 계좌나 SYSTEM 계좌는 소유 회원이 없으므로, 어떤 회원의 id도 아닌 0을 돌려준다.
+ */
+fun AccountRepository.ownerIdOf(accountId: Long): Long = findOwnerById(accountId)?.memberId ?: 0
+
+/**
  * 입금과 출금은 SYSTEM 계좌 잔액도 바꾼다. 커밋하는 테스트의 정리 코드는 USER 계좌만 지우므로,
  * 바뀐 SYSTEM 잔액이 다음 테스트로 넘어가지 않게 V5가 심은 값(0)으로 되돌린다.
  */

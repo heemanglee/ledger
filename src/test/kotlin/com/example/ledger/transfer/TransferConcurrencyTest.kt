@@ -50,10 +50,12 @@ class TransferConcurrencyTest {
 
     @Test
     fun `A에서 B, B에서 A 이체를 동시에 실행해도 데드락 없이 끝나고 잔액 합이 유지된다`() {
-        val a = accountService.create(memberRepository.saveOwner()).id!!
-        val b = accountService.create(memberRepository.saveOwner()).id!!
-        accountService.deposit(a, 100_000, newIdempotencyKey())
-        accountService.deposit(b, 100_000, newIdempotencyKey())
+        val ownerOfA = memberRepository.saveOwner()
+        val ownerOfB = memberRepository.saveOwner()
+        val a = accountService.create(ownerOfA).id!!
+        val b = accountService.create(ownerOfB).id!!
+        accountService.deposit(ownerOfA, a, 100_000, newIdempotencyKey())
+        accountService.deposit(ownerOfB, b, 100_000, newIdempotencyKey())
 
         // 방향마다 같은 횟수를 실행한다. 잔액이 충분하므로 모든 이체가 성공해야 한다.
         val perDirection = 50
@@ -69,11 +71,12 @@ class TransferConcurrencyTest {
         repeat(total) { i ->
             // 짝수 번째는 A→B, 홀수 번째는 B→A로 섞어서 두 방향 요청이 같은 시점에 겹치게 한다
             val (from, to) = if (i % 2 == 0) a to b else b to a
+            val memberId = if (from == a) ownerOfA else ownerOfB
             executor.submit {
                 try {
                     ready.countDown()
                     start.await()
-                    transferService.transfer(from, to, amount, UUID.randomUUID().toString())
+                    transferService.transfer(memberId, from, to, amount, UUID.randomUUID().toString())
                 } catch (e: Throwable) {
                     errors.add(e)
                 } finally {

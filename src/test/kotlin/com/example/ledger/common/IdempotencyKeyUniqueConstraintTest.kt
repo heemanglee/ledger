@@ -1,8 +1,10 @@
 package com.example.ledger.common
 
+import com.example.ledger.account.AccountRepository
 import com.example.ledger.account.AccountService
 import com.example.ledger.member.MemberRepository
 import com.example.ledger.support.newIdempotencyKey
+import com.example.ledger.support.ownerIdOf
 import com.example.ledger.support.saveOwner
 import com.example.ledger.transaction.TransactionRepository
 import org.hamcrest.Matchers.containsString
@@ -34,6 +36,8 @@ class IdempotencyKeyUniqueConstraintTest {
 
     @Autowired lateinit var accountService: AccountService
 
+    @Autowired lateinit var accountRepository: AccountRepository
+
     @MockitoSpyBean lateinit var transactionRepository: TransactionRepository
 
     private fun createAccount(): Long = accountService.create(memberRepository.saveOwner()).id!!
@@ -43,6 +47,7 @@ class IdempotencyKeyUniqueConstraintTest {
         idempotencyKey: String,
     ) = mockMvc.perform(
         post("/accounts/$accountId/deposit")
+            .header(MEMBER_ID_HEADER, accountRepository.ownerIdOf(accountId))
             .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
             .contentType(MediaType.APPLICATION_JSON)
             .content("""{"amount": 5000}"""),
@@ -53,6 +58,7 @@ class IdempotencyKeyUniqueConstraintTest {
         idempotencyKey: String,
     ) = mockMvc.perform(
         post("/accounts/$accountId/withdraw")
+            .header(MEMBER_ID_HEADER, accountRepository.ownerIdOf(accountId))
             .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
             .contentType(MediaType.APPLICATION_JSON)
             .content("""{"amount": 3000}"""),
@@ -64,6 +70,7 @@ class IdempotencyKeyUniqueConstraintTest {
         idempotencyKey: String,
     ) = mockMvc.perform(
         post("/transfers")
+            .header(MEMBER_ID_HEADER, accountRepository.ownerIdOf(from))
             .header(IDEMPOTENCY_KEY_HEADER, idempotencyKey)
             .contentType(MediaType.APPLICATION_JSON)
             .content("""{"fromAccountId": $from, "toAccountId": $to, "amount": 3000}"""),
@@ -89,7 +96,7 @@ class IdempotencyKeyUniqueConstraintTest {
     fun `출금 키 조회를 통과해도 DB unique 제약에 걸리면 409`() {
         val accountId = createAccount()
         // 두 번째 출금이 잔액 부족이 아니라 unique 제약에서 거절되도록 두 번 출금할 수 있는 금액을 넣는다
-        accountService.deposit(accountId, 10_000, newIdempotencyKey())
+        accountService.deposit(accountRepository.ownerIdOf(accountId), accountId, 10_000, newIdempotencyKey())
         val key = newIdempotencyKey()
         skipIdempotencyKeyLookup()
 
@@ -103,7 +110,7 @@ class IdempotencyKeyUniqueConstraintTest {
     fun `이체 키 조회를 통과해도 DB unique 제약에 걸리면 409`() {
         val from = createAccount()
         val to = createAccount()
-        accountService.deposit(from, 10_000, newIdempotencyKey())
+        accountService.deposit(accountRepository.ownerIdOf(from), from, 10_000, newIdempotencyKey())
         val key = newIdempotencyKey()
         skipIdempotencyKeyLookup()
 

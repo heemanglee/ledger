@@ -9,6 +9,7 @@ import com.example.ledger.common.EXAMPLE_TRANSFER
 import com.example.ledger.common.ErrorResponse
 import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
 import com.example.ledger.common.MAX_AMOUNT_PER_TRANSACTION
+import com.example.ledger.common.MEMBER_ID_HEADER
 import com.example.ledger.common.MIN_AMOUNT_PER_TRANSACTION
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.media.Content
@@ -48,7 +49,7 @@ class TransferController(
     )
     @ApiResponse(
         responseCode = "404",
-        description = "출금 계좌 또는 입금 계좌를 찾을 수 없음",
+        description = "출금 계좌가 없거나 본인 계좌가 아님, 또는 입금 계좌를 찾을 수 없음",
         content = [
             Content(
                 schema = Schema(implementation = ErrorResponse::class),
@@ -73,11 +74,18 @@ class TransferController(
     )
     fun transfer(
         // 헤더가 없으면 MissingRequestHeaderException이 나고 GlobalExceptionHandler가 400으로 응답한다
+        @RequestHeader(MEMBER_ID_HEADER) memberId: Long,
         @RequestHeader(IDEMPOTENCY_KEY_HEADER) idempotencyKey: String,
         @Valid @RequestBody request: TransferRequest,
     ): TransferResponse {
         val result =
-            transferService.transfer(request.fromAccountId, request.toAccountId, request.amount, idempotencyKey)
+            transferService.transfer(
+                memberId = memberId,
+                fromAccountId = request.fromAccountId,
+                toAccountId = request.toAccountId,
+                amount = request.amount,
+                idempotencyKey = idempotencyKey,
+            )
         return TransferResponse(
             transferOut = TransactionResponse.from(result.transferOut),
             transferIn = TransactionResponse.from(result.transferIn),

@@ -80,10 +80,12 @@ class GlobalExceptionHandler {
     fun handleMissingHeader(e: MissingRequestHeaderException) =
         error(HttpStatus.BAD_REQUEST, "${e.headerName} 헤더가 필요합니다.")
 
-    // 요청 대상 계좌가 외부 API로 다룰 수 없는 SYSTEM 계좌이므로 잘못된 요청으로 보고 400
+    // 응답으로 SYSTEM 계좌의 id가 드러나지 않도록, 없는 계좌와 같은 상태 코드와 메시지로 응답하고 원인은 로그에만 남긴다.
     @ExceptionHandler(SystemAccountNotAllowedException::class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    fun handleSystemAccount(e: SystemAccountNotAllowedException) = error(HttpStatus.BAD_REQUEST, e.message)
+    fun handleSystemAccount(e: SystemAccountNotAllowedException): ResponseEntity<ErrorResponse> {
+        log.warn(e.message)
+        return handleNotFound(AccountNotFoundException(e.accountId))
+    }
 
     @ExceptionHandler(AccountNotFoundException::class)
     fun handleNotFound(e: AccountNotFoundException) = error(HttpStatus.NOT_FOUND, e.message)

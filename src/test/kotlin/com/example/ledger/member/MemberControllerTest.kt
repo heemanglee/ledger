@@ -51,9 +51,8 @@ class MemberControllerTest {
     private fun createAccount(memberId: Long): Long {
         val body =
             mockMvc
-                .perform(
-                    post("/accounts").contentType(MediaType.APPLICATION_JSON).content("""{"memberId": $memberId}"""),
-                ).andExpect(status().isCreated)
+                .perform(post("/accounts").header(MEMBER_ID_HEADER, memberId))
+                .andExpect(status().isCreated)
                 .andReturn()
                 .response.contentAsString
         return objectMapper.readTree(body)["id"].asLong()
