@@ -69,10 +69,3 @@ const val EXAMPLE_ACCOUNT_TRANSACTIONS = """
   {"id": 2, "accountId": 2, "type": "DEPOSIT", "amount": 1000, "balanceAfter": 1000, "createdAt": "2026-12-29T07:10:00Z"}
 ]
 """
-
-const val EXAMPLE_TRANSFER = """
-{
-  "transferOut": {"id": 5, "accountId": 2, "type": "TRANSFER_OUT", "amount": 200, "balanceAfter": 500, "createdAt": "2026-12-29T07:30:00Z"},
-  "transferIn": {"id": 6, "accountId": 4, "type": "TRANSFER_IN", "amount": 200, "balanceAfter": 200, "createdAt": "2026-12-29T07:30:00Z"}
-}
-"""

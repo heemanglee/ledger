@@ -16,6 +16,7 @@ import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
@@ -82,19 +83,13 @@ class TransferControllerTest {
         get("/accounts/$id/transactions").header(MEMBER_ID_HEADER, accountRepository.ownerIdOf(id))
 
     @Test
-    fun `이체 성공 시 양쪽 잔액이 바뀌고 TRANSFER_OUT과 TRANSFER_IN이 기록된다`() {
+    fun `이체 성공 시 본문 없이 201을 응답하고, 양쪽 잔액이 바뀌며 TRANSFER_OUT과 TRANSFER_IN이 기록된다`() {
         val a = createAccount(10_000)
         val b = createAccount(2_000)
 
         transfer(a, b, 3_000)
             .andExpect(status().isCreated)
-            .andExpect(jsonPath("$.transferOut.accountId").value(a))
-            .andExpect(jsonPath("$.transferOut.type").value("TRANSFER_OUT"))
-            .andExpect(jsonPath("$.transferOut.amount").value(3_000))
-            .andExpect(jsonPath("$.transferOut.balanceAfter").value(7_000))
-            .andExpect(jsonPath("$.transferIn.accountId").value(b))
-            .andExpect(jsonPath("$.transferIn.type").value("TRANSFER_IN"))
-            .andExpect(jsonPath("$.transferIn.balanceAfter").value(5_000))
+            .andExpect(content().string(""))
 
         mockMvc.perform(balanceOf(a)).andExpect(jsonPath("$.balance").value(7_000))
         mockMvc.perform(balanceOf(b)).andExpect(jsonPath("$.balance").value(5_000))

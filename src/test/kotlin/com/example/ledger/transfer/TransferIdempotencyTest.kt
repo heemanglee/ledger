@@ -13,7 +13,6 @@ import com.example.ledger.support.resetSystemAccountBalance
 import com.example.ledger.support.saveOwner
 import com.example.ledger.transaction.TransactionRepository
 import com.example.ledger.transaction.TransactionType
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -24,6 +23,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
@@ -34,8 +34,6 @@ import kotlin.test.assertEquals
 @AutoConfigureMockMvc
 class TransferIdempotencyTest {
     @Autowired lateinit var mockMvc: MockMvc
-
-    @Autowired lateinit var objectMapper: ObjectMapper
 
     @Autowired lateinit var accountService: AccountService
 
@@ -89,24 +87,17 @@ class TransferIdempotencyTest {
     ) = transactionRepository.findByAccountIdAndTypeOrderByCreatedAtDescIdDesc(accountId, type).size
 
     @Test
-    fun `같은 키로 같은 이체를 두 번 요청하면 이체는 한 번만 실행되고 두 응답이 같다`() {
+    fun `같은 키로 같은 이체를 두 번 요청하면 이체는 한 번만 실행되고 두 번 모두 본문 없이 201을 응답한다`() {
         val a = createAccount(10_000)
         val b = createAccount()
         val key = UUID.randomUUID().toString()
 
-        val first =
+        repeat(2) {
             transfer(a, b, 3_000, key)
                 .andExpect(status().isCreated)
-                .andReturn()
-                .response.contentAsString
-        val second =
-            transfer(a, b, 3_000, key)
-                .andExpect(status().isCreated)
-                .andReturn()
-                .response.contentAsString
+                .andExpect(content().string(""))
+        }
 
-        // 문자열 비교는 필드 순서에 영향을 받으므로 JSON 트리로 비교한다
-        assertEquals(objectMapper.readTree(first), objectMapper.readTree(second))
         assertEquals(7_000, balanceOf(a))
         assertEquals(3_000, balanceOf(b))
         assertEquals(1, countOf(a, TransactionType.TRANSFER_OUT))
@@ -122,13 +113,13 @@ class TransferIdempotencyTest {
     }
 
     @Test
-    fun `다른 회원이 이미 처리된 이체와 같은 요청을 보내면 처음 기록을 받지 못하고 404`() {
+    fun `다른 회원이 이미 처리된 이체와 같은 요청을 보내면 201이 아니라 404`() {
         val a = createAccount(10_000)
         val b = createAccount()
         val key = UUID.randomUUID().toString()
         transfer(a, b, 3_000, key).andExpect(status().isCreated)
 
-        // 소유주 검증이 키 조회보다 늦으면 201과 함께 남의 이체 기록을 받는다
+        // 소유주 검증이 키 조회보다 늦으면 201을 받아 남의 이체가 처리됐다는 사실을 알 수 있다
         transfer(a, b, 3_000, key, memberId = accountRepository.ownerIdOf(b))
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.message").value("계좌를 찾을 수 없습니다. (id: $a)"))

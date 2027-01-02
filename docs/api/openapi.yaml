@@ -55,29 +55,7 @@ paths:
                     status: 400
                     message: "금액은 1원 이상 1억원 이하여야 합니다. (요청: 100000001)"
         "201":
-          description: 이체 성공
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TransferResponse"
-              examples:
-                이체 성공:
-                  description: 이체 성공
-                  value:
-                    transferOut:
-                      id: 5
-                      accountId: 2
-                      type: TRANSFER_OUT
-                      amount: 200
-                      balanceAfter: 500
-                      createdAt: 2026-12-29T07:30:00Z
-                    transferIn:
-                      id: 6
-                      accountId: 4
-                      type: TRANSFER_IN
-                      amount: 200
-                      balanceAfter: 200
-                      createdAt: 2026-12-29T07:30:00Z
+          description: 이체 성공. 응답 본문은 없다
         "404":
           description: "출금 계좌가 없거나 본인 계좌가 아님, 또는 입금 계좌를 찾을 수 없음"
           content:
@@ -747,48 +725,6 @@ components:
       - amount
       - fromAccountId
       - toAccountId
-    TransactionResponse:
-      type: object
-      properties:
-        id:
-          type: integer
-          format: int64
-        accountId:
-          type: integer
-          format: int64
-        type:
-          type: string
-          enum:
-          - DEPOSIT
-          - WITHDRAW
-          - TRANSFER_OUT
-          - TRANSFER_IN
-        amount:
-          type: integer
-          format: int64
-        balanceAfter:
-          type: integer
-          format: int64
-        createdAt:
-          type: string
-          format: date-time
-      required:
-      - accountId
-      - amount
-      - balanceAfter
-      - createdAt
-      - id
-      - type
-    TransferResponse:
-      type: object
-      properties:
-        transferOut:
-          $ref: "#/components/schemas/TransactionResponse"
-        transferIn:
-          $ref: "#/components/schemas/TransactionResponse"
-      required:
-      - transferIn
-      - transferOut
     CreateMemberRequest:
       type: object
       properties:
@@ -860,6 +796,38 @@ components:
           minimum: 1
       required:
       - amount
+    TransactionResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        accountId:
+          type: integer
+          format: int64
+        type:
+          type: string
+          enum:
+          - DEPOSIT
+          - WITHDRAW
+          - TRANSFER_OUT
+          - TRANSFER_IN
+        amount:
+          type: integer
+          format: int64
+        balanceAfter:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - accountId
+      - amount
+      - balanceAfter
+      - createdAt
+      - id
+      - type
     DepositRequest:
       type: object
       properties:

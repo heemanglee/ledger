@@ -1,11 +1,9 @@
 package com.example.ledger.transfer
 
-import com.example.ledger.account.TransactionResponse
 import com.example.ledger.common.AMOUNT_LIMIT_MESSAGE
 import com.example.ledger.common.EXAMPLE_ACCOUNT_NOT_FOUND
 import com.example.ledger.common.EXAMPLE_IDEMPOTENCY_KEY_CONFLICT
 import com.example.ledger.common.EXAMPLE_INSUFFICIENT_BALANCE
-import com.example.ledger.common.EXAMPLE_TRANSFER
 import com.example.ledger.common.ErrorResponse
 import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
 import com.example.ledger.common.MAX_AMOUNT_PER_TRANSACTION
@@ -37,15 +35,7 @@ class TransferController(
     @Operation(operationId = "transfer", summary = "계좌 간 이체")
     @ApiResponse(
         responseCode = "201",
-        description = "이체 성공",
-        content = [
-            Content(
-                schema = Schema(implementation = TransferResponse::class),
-                examples = [
-                    ExampleObject(name = "이체 성공", value = EXAMPLE_TRANSFER),
-                ],
-            ),
-        ],
+        description = "이체 성공. 응답 본문은 없다",
     )
     @ApiResponse(
         responseCode = "404",
@@ -77,18 +67,14 @@ class TransferController(
         @RequestHeader(MEMBER_ID_HEADER) memberId: Long,
         @RequestHeader(IDEMPOTENCY_KEY_HEADER) idempotencyKey: String,
         @Valid @RequestBody request: TransferRequest,
-    ): TransferResponse {
-        val result =
-            transferService.transfer(
-                memberId = memberId,
-                fromAccountId = request.fromAccountId,
-                toAccountId = request.toAccountId,
-                amount = request.amount,
-                idempotencyKey = idempotencyKey,
-            )
-        return TransferResponse(
-            transferOut = TransactionResponse.from(result.transferOut),
-            transferIn = TransactionResponse.from(result.transferIn),
+    ) {
+        // 이체 기록에는 받는 사람의 잔액이 있으므로 응답하지 않는다
+        transferService.transfer(
+            memberId = memberId,
+            fromAccountId = request.fromAccountId,
+            toAccountId = request.toAccountId,
+            amount = request.amount,
+            idempotencyKey = idempotencyKey,
         )
     }
 }
@@ -99,9 +85,4 @@ data class TransferRequest(
     @field:Min(MIN_AMOUNT_PER_TRANSACTION, message = AMOUNT_LIMIT_MESSAGE)
     @field:Max(MAX_AMOUNT_PER_TRANSACTION, message = AMOUNT_LIMIT_MESSAGE)
     val amount: Long,
-)
-
-data class TransferResponse(
-    val transferOut: TransactionResponse,
-    val transferIn: TransactionResponse,
 )
