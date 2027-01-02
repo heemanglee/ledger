@@ -5,8 +5,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 /**
  * 커밋하는 테스트의 정리 코드에서 거래 기록을 모두 지운다.
  *
- * InnoDB는 delete가 행을 지울 때마다 FK를 검사한다. `delete from transactions`는 id가 작은 행부터 지우므로,
- * 짝의 두 번째 기록이 아직 참조하는 첫 번째 기록에서 fk_transactions_counterpart(restrict)에 걸린다.
- * counterpart_id는 항상 먼저 저장된(id가 작은) 기록을 가리키므로 id 내림차순으로 지우면 참조하는 쪽이 먼저 지워진다.
+ * trg_transactions_block_delete가 delete를 거절하므로, 트리거가 실행되지 않는 truncate를 쓴다.
+ * truncate는 실행 중인 트랜잭션을 암묵적으로 커밋하므로 @Transactional 테스트에서는 쓰지 않는다.
  */
-fun JdbcTemplate.deleteAllTransactions() = update("delete from transactions order by id desc")
+fun JdbcTemplate.deleteAllTransactions() = execute("truncate table transactions")

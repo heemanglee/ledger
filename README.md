@@ -84,3 +84,5 @@ git config core.hooksPath .githooks
 | 기본 charset / collation | `utf8mb4` / `utf8mb4_0900_ai_ci` |
 
 `transactions.idempotency_key` 컬럼만 대소문자와 악센트를 구분하는 `utf8mb4_0900_as_cs` collation을 사용합니다. 데이터는 Docker 볼륨 `ledger-mysql-data`에 저장되어 컨테이너를 다시 만들어도 유지됩니다.
+
+`transactions`의 기록은 수정하거나 삭제할 수 없습니다. `UPDATE`와 `DELETE`를 실행하면 트리거가 오류 1644로 거절합니다.

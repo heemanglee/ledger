@@ -24,6 +24,9 @@ services:
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci
+      # 로컬에서는 바이너리 로그를 활용하지 않으므로 끈다.
+      # 켜면 트리거를 만들 때(V10) SUPER 권한이 필요해 ledger 계정의 Flyway 마이그레이션이 실패한다.
+      - --skip-log-bin
     ports:
       - "3306:3306"
     volumes:

@@ -3,8 +3,9 @@ spring:
   datasource:
     # Testcontainers JDBC URL: 첫 커넥션을 만들 때 mysql:8.4.13 컨테이너를 띄운다.
     # TC_DAEMON=true: 테스트 컨텍스트마다 커넥션 풀이 닫혀도 JVM이 끝날 때까지 같은 컨테이너를 유지한다.
+    # TC_MY_CNF: 컨테이너에 적용할 MySQL 설정 디렉터리(src/test/resources/mysql-conf)다.
     # 스키마는 메인 Flyway 마이그레이션(db/migration)을 그대로 적용한다.
-    url: jdbc:tc:mysql:8.4.13:///ledger_test?TC_DAEMON=true
+    url: jdbc:tc:mysql:8.4.13:///ledger_test?TC_DAEMON=true&TC_MY_CNF=mysql-conf
     driver-class-name: org.testcontainers.jdbc.ContainerDatabaseDriver
     username: ledger
     password: ledger

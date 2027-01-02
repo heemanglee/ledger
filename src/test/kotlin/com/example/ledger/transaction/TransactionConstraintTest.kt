@@ -148,17 +148,4 @@ class TransactionConstraintTest {
 
         assertEquals(2, transactionCount())
     }
-
-    @Test
-    fun `다른 기록이 counterpart_id로 가리키는 기록은 삭제할 수 없다`() {
-        insertTransaction()
-        val referencedId = lastTransactionId()
-        insertTransaction(counterpartId = referencedId)
-
-        assertConstraintViolation(ER_ROW_IS_REFERENCED, COUNTERPART_FK) {
-            jdbcTemplate.update("delete from transactions where id = ?", referencedId)
-        }
-
-        assertEquals(2, transactionCount())
-    }
 }
