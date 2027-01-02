@@ -69,7 +69,7 @@ paths:
                     status: 404
                     message: "계좌를 찾을 수 없습니다. (id: 999999)"
         "409":
-          description: 잔액 부족 또는 Idempotency-Key 충돌
+          description: "잔액 부족, 입금 계좌의 잔액 범위 초과 또는 Idempotency-Key 충돌"
           content:
             application/json:
               schema:
@@ -80,6 +80,11 @@ paths:
                   value:
                     status: 409
                     message: "잔액이 부족합니다. (잔액: 1000, 요청: 5000)"
+                잔액 범위 초과:
+                  description: 잔액 범위 초과
+                  value:
+                    status: 409
+                    message: 잔액 계산 결과가 허용 범위를 벗어났습니다.
                 멱등키 충돌:
                   description: 멱등키 충돌
                   value:
@@ -389,12 +394,17 @@ paths:
                     status: 404
                     message: "계좌를 찾을 수 없습니다. (id: 999999)"
         "409":
-          description: Idempotency-Key 충돌
+          description: 잔액 범위 초과 또는 Idempotency-Key 충돌
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
               examples:
+                잔액 범위 초과:
+                  description: 잔액 범위 초과
+                  value:
+                    status: 409
+                    message: 잔액 계산 결과가 허용 범위를 벗어났습니다.
                 멱등키 충돌:
                   description: 멱등키 충돌
                   value:

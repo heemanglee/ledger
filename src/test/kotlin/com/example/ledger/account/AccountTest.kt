@@ -1,5 +1,6 @@
 package com.example.ledger.account
 
+import com.example.ledger.common.BalanceOutOfRangeException
 import com.example.ledger.common.InsufficientBalanceException
 import com.example.ledger.member.Member
 import org.junit.jupiter.api.Test
@@ -87,5 +88,15 @@ class AccountTest {
         val account = Account(member = member())
         account.deposit(100_000_001)
         assertEquals(100_000_001, account.balance)
+    }
+
+    @Test
+    fun `잔액이 Long 최댓값이 되는 입금은 허용하고, 넘으면 예외가 나며 잔액은 그대로다`() {
+        val account = Account(member = member(), balance = Long.MAX_VALUE - 1)
+        account.deposit(1)
+        assertEquals(Long.MAX_VALUE, account.balance)
+
+        assertFailsWith<BalanceOutOfRangeException> { account.deposit(1) }
+        assertEquals(Long.MAX_VALUE, account.balance)
     }
 }

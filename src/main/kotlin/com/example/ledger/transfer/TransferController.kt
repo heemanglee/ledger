@@ -2,6 +2,7 @@ package com.example.ledger.transfer
 
 import com.example.ledger.common.AMOUNT_LIMIT_MESSAGE
 import com.example.ledger.common.EXAMPLE_ACCOUNT_NOT_FOUND
+import com.example.ledger.common.EXAMPLE_BALANCE_OUT_OF_RANGE
 import com.example.ledger.common.EXAMPLE_IDEMPOTENCY_KEY_CONFLICT
 import com.example.ledger.common.EXAMPLE_INSUFFICIENT_BALANCE
 import com.example.ledger.common.ErrorResponse
@@ -51,12 +52,13 @@ class TransferController(
     )
     @ApiResponse(
         responseCode = "409",
-        description = "잔액 부족 또는 Idempotency-Key 충돌",
+        description = "잔액 부족, 입금 계좌의 잔액 범위 초과 또는 Idempotency-Key 충돌",
         content = [
             Content(
                 schema = Schema(implementation = ErrorResponse::class),
                 examples = [
                     ExampleObject(name = "잔액 부족", value = EXAMPLE_INSUFFICIENT_BALANCE),
+                    ExampleObject(name = "잔액 범위 초과", value = EXAMPLE_BALANCE_OUT_OF_RANGE),
                     ExampleObject(name = "멱등키 충돌", value = EXAMPLE_IDEMPOTENCY_KEY_CONFLICT),
                 ],
             ),

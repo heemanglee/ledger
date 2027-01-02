@@ -101,6 +101,18 @@ class GlobalExceptionHandler {
     @ExceptionHandler(InsufficientBalanceException::class)
     fun handleInsufficient(e: InsufficientBalanceException) = error(HttpStatus.CONFLICT, e.message)
 
+    // 잔액 부족처럼 요청 형식은 맞지만 현재 잔액 상태와 충돌하므로 409
+    @ExceptionHandler(BalanceOutOfRangeException::class)
+    fun handleBalanceOutOfRange(e: BalanceOutOfRangeException) = error(HttpStatus.CONFLICT, e.message)
+
+    // SYSTEM 계좌의 잔액이 Long 범위를 벗어나거나 서버 코드의 산술 연산이 실패했을 때.
+    // 클라이언트가 해결할 수 없으므로 500으로 응답하고 원인은 로그에만 남긴다.
+    @ExceptionHandler(ArithmeticException::class)
+    fun handleArithmetic(e: ArithmeticException): ResponseEntity<ErrorResponse> {
+        log.error("예상하지 못한 산술 연산 오류", e)
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.")
+    }
+
     // 같은 멱등성 키로 내용이 다른 이체, 입금, 출금이 들어오면 이미 처리된 요청과 충돌하므로 409
     @ExceptionHandler(IdempotencyKeyConflictException::class)
     fun handleIdempotencyConflict(e: IdempotencyKeyConflictException) = error(HttpStatus.CONFLICT, e.message)

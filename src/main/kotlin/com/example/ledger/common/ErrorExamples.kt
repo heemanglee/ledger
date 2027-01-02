@@ -52,6 +52,13 @@ const val EXAMPLE_INSUFFICIENT_BALANCE = """
 }
 """
 
+const val EXAMPLE_BALANCE_OUT_OF_RANGE = """
+{
+  "status": 409,
+  "message": "잔액 계산 결과가 허용 범위를 벗어났습니다."
+}
+"""
+
 const val EXAMPLE_IDEMPOTENCY_KEY_CONFLICT = """
 {
   "status": 409,

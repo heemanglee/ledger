@@ -104,6 +104,23 @@ class SystemAccountTest {
     }
 
     @Test
+    fun `SYSTEM 계좌의 잔액이 Long 범위를 벗어나면 ArithmeticException이 나고 잔액은 그대로다`() {
+        val system = accountRepository.systemAccount()
+
+        system.withdraw(Long.MAX_VALUE)
+        system.withdraw(1)
+        assertEquals(Long.MIN_VALUE, system.balance)
+        assertFailsWith<ArithmeticException> { system.withdraw(1) }
+        assertEquals(Long.MIN_VALUE, system.balance)
+
+        // Long.MIN_VALUE + Long.MAX_VALUE + Long.MAX_VALUE = Long.MAX_VALUE - 1
+        system.deposit(Long.MAX_VALUE)
+        system.deposit(Long.MAX_VALUE)
+        assertFailsWith<ArithmeticException> { system.deposit(2) }
+        assertEquals(Long.MAX_VALUE - 1, system.balance)
+    }
+
+    @Test
     fun `USER 계좌는 잔액보다 많이 출금하면 예외가 나고 잔액은 그대로다`() {
         val account = accountService.create(memberRepository.saveOwner())
         account.deposit(1_000)

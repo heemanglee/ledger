@@ -1,6 +1,7 @@
 package com.example.ledger.account
 
 import com.example.ledger.common.AMOUNT_LIMIT_RULE
+import com.example.ledger.common.BalanceOutOfRangeException
 import com.example.ledger.common.InsufficientBalanceException
 import com.example.ledger.common.MAX_AMOUNT_PER_TRANSACTION
 import com.example.ledger.member.Member
@@ -53,7 +54,14 @@ class Account(
 
     fun deposit(amount: Long) {
         validateAmount(amount)
-        balance += amount
+        balance =
+            try {
+                Math.addExact(balance, amount)
+            } catch (e: ArithmeticException) {
+                // SYSTEM 계좌의 잔액은 클라이언트가 해결할 수 없으므로 그대로 던져 500으로 응답한다.
+                if (isSystem) throw e
+                throw BalanceOutOfRangeException()
+            }
     }
 
     fun withdraw(amount: Long) {
@@ -64,7 +72,8 @@ class Account(
         // SYSTEM 계좌는 음수 잔액을 허용하므로 잔액 부족 검사는 USER 계좌에만 적용한다.
         // 검사를 먼저 하고 통과할 때만 차감하므로, 예외가 나면 잔액은 그대로다
         if (type == AccountType.USER && amount > balance) throw InsufficientBalanceException(balance, amount)
-        balance -= amount
+        // USER 계좌는 위에서 잔액을 검사했으므로, Long 범위를 벗어나는 예외(ArithmeticException)는 SYSTEM 계좌에서만 발생한다.
+        balance = Math.subtractExact(balance, amount)
     }
 
     private fun validateAmount(amount: Long) = require(amount > 0) { "금액은 0보다 커야 합니다." }

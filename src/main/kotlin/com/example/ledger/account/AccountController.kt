@@ -5,6 +5,7 @@ import com.example.ledger.common.EXAMPLE_ACCOUNT
 import com.example.ledger.common.EXAMPLE_ACCOUNT_CREATED
 import com.example.ledger.common.EXAMPLE_ACCOUNT_NOT_FOUND
 import com.example.ledger.common.EXAMPLE_ACCOUNT_TRANSACTIONS
+import com.example.ledger.common.EXAMPLE_BALANCE_OUT_OF_RANGE
 import com.example.ledger.common.EXAMPLE_DEPOSIT
 import com.example.ledger.common.EXAMPLE_IDEMPOTENCY_KEY_CONFLICT
 import com.example.ledger.common.EXAMPLE_INSUFFICIENT_BALANCE
@@ -171,11 +172,12 @@ class AccountController(
     )
     @ApiResponse(
         responseCode = "409",
-        description = "Idempotency-Key 충돌",
+        description = "잔액 범위 초과 또는 Idempotency-Key 충돌",
         content = [
             Content(
                 schema = Schema(implementation = ErrorResponse::class),
                 examples = [
+                    ExampleObject(name = "잔액 범위 초과", value = EXAMPLE_BALANCE_OUT_OF_RANGE),
                     ExampleObject(name = "멱등키 충돌", value = EXAMPLE_IDEMPOTENCY_KEY_CONFLICT),
                 ],
             ),
