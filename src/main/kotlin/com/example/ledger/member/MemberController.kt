@@ -7,6 +7,7 @@ import com.example.ledger.common.EXAMPLE_MEMBER
 import com.example.ledger.common.EXAMPLE_MEMBER_ACCOUNTS
 import com.example.ledger.common.EXAMPLE_MEMBER_NOT_FOUND
 import com.example.ledger.common.ErrorResponse
+import com.example.ledger.common.MEMBER_ID_HEADER
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
@@ -18,9 +19,9 @@ import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Pattern
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
@@ -63,7 +64,7 @@ class MemberController(
         @Valid @RequestBody request: CreateMemberRequest,
     ): MemberResponse = MemberResponse.from(memberService.create(request.name!!, request.email!!))
 
-    @GetMapping("/{id}")
+    @GetMapping("/me")
     @ResponseStatus(HttpStatus.OK)
     @Operation(operationId = "getMember", summary = "회원 조회")
     @ApiResponse(
@@ -91,10 +92,10 @@ class MemberController(
         ],
     )
     fun get(
-        @PathVariable id: Long,
-    ): MemberResponse = MemberResponse.from(memberService.getMember(id))
+        @RequestHeader(MEMBER_ID_HEADER) memberId: Long,
+    ): MemberResponse = MemberResponse.from(memberService.getMember(memberId))
 
-    @GetMapping("/{id}/accounts")
+    @GetMapping("/me/accounts")
     @ResponseStatus(HttpStatus.OK)
     @Operation(operationId = "getMemberAccounts", summary = "회원의 계좌 목록 조회")
     @ApiResponse(
@@ -122,8 +123,8 @@ class MemberController(
         ],
     )
     fun accounts(
-        @PathVariable id: Long,
-    ): List<AccountResponse> = accountService.getAccountsOfMember(id).map { AccountResponse.from(it) }
+        @RequestHeader(MEMBER_ID_HEADER) memberId: Long,
+    ): List<AccountResponse> = accountService.getAccountsOfMember(memberId).map { AccountResponse.from(it) }
 }
 
 data class CreateMemberRequest(

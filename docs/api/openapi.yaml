@@ -403,15 +403,15 @@ paths:
                   value:
                     status: 409
                     message: "같은 Idempotency-Key로 다른 요청이 이미 처리되었습니다. (key: test-1)"
-  /members/{id}:
+  /members/me:
     get:
       tags:
       - member-controller
       summary: 회원 조회
       operationId: getMember
       parameters:
-      - name: id
-        in: path
+      - name: X-Member-Id
+        in: header
         required: true
         schema:
           type: integer
@@ -466,15 +466,15 @@ paths:
                   value:
                     status: 404
                     message: "회원을 찾을 수 없습니다. (id: 999999)"
-  /members/{id}/accounts:
+  /members/me/accounts:
     get:
       tags:
       - member-controller
       summary: 회원의 계좌 목록 조회
       operationId: getMemberAccounts
       parameters:
-      - name: id
-        in: path
+      - name: X-Member-Id
+        in: header
         required: true
         schema:
           type: integer

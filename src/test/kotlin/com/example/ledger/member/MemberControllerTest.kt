@@ -1,5 +1,6 @@
 package com.example.ledger.member
 
+import com.example.ledger.common.MEMBER_ID_HEADER
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.hamcrest.Matchers.everyItem
 import org.hamcrest.Matchers.hasSize
@@ -140,7 +141,7 @@ class MemberControllerTest {
 
         val fetched =
             mockMvc
-                .perform(get("/members/$id"))
+                .perform(get("/members/me").header(MEMBER_ID_HEADER, id))
                 .andExpect(status().isOk)
                 .andReturn()
                 .response.contentAsString
@@ -151,9 +152,25 @@ class MemberControllerTest {
     @Test
     fun `없는 회원을 조회하면 404`() {
         mockMvc
-            .perform(get("/members/$missingId"))
+            .perform(get("/members/me").header(MEMBER_ID_HEADER, missingId))
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.message").value("회원을 찾을 수 없습니다. (id: $missingId)"))
+    }
+
+    @Test
+    fun `X-Member-Id 헤더 없이 회원을 조회하면 400`() {
+        mockMvc
+            .perform(get("/members/me"))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("X-Member-Id 헤더가 필요합니다."))
+    }
+
+    @Test
+    fun `X-Member-Id 헤더가 숫자가 아니면 회원 조회는 400`() {
+        mockMvc
+            .perform(get("/members/me").header(MEMBER_ID_HEADER, "abc"))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("잘못된 요청 값입니다. (X-Member-Id: abc)"))
     }
 
     // ---- 회원의 계좌 목록 조회 ----
@@ -167,7 +184,7 @@ class MemberControllerTest {
         val second = createAccount(owner)
 
         mockMvc
-            .perform(get("/members/$owner/accounts"))
+            .perform(get("/members/me/accounts").header(MEMBER_ID_HEADER, owner))
             .andExpect(status().isOk)
             // SYSTEM 계좌는 소유 회원이 없으므로 목록에 섞이지 않는다
             .andExpect(jsonPath("$", hasSize<Any>(2)))
@@ -184,7 +201,7 @@ class MemberControllerTest {
         val id = createMemberId("no-account@example.com")
 
         mockMvc
-            .perform(get("/members/$id/accounts"))
+            .perform(get("/members/me/accounts").header(MEMBER_ID_HEADER, id))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$", hasSize<Any>(0)))
     }
@@ -192,8 +209,24 @@ class MemberControllerTest {
     @Test
     fun `없는 회원의 계좌 목록을 조회하면 404`() {
         mockMvc
-            .perform(get("/members/$missingId/accounts"))
+            .perform(get("/members/me/accounts").header(MEMBER_ID_HEADER, missingId))
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.message").value("회원을 찾을 수 없습니다. (id: $missingId)"))
+    }
+
+    @Test
+    fun `X-Member-Id 헤더 없이 계좌 목록을 조회하면 400`() {
+        mockMvc
+            .perform(get("/members/me/accounts"))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("X-Member-Id 헤더가 필요합니다."))
+    }
+
+    @Test
+    fun `X-Member-Id 헤더가 숫자가 아니면 계좌 목록 조회는 400`() {
+        mockMvc
+            .perform(get("/members/me/accounts").header(MEMBER_ID_HEADER, "abc"))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("잘못된 요청 값입니다. (X-Member-Id: abc)"))
     }
 }
