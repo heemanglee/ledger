@@ -125,10 +125,31 @@ class TransferControllerTest {
     }
 
     @Test
-    fun `0 이하 금액 이체는 400`() {
-        val a = createAccount(1_000)
+    fun `1원과 1억원은 이체할 수 있다`() {
+        val a = createAccount(100_000_001)
         val b = createAccount()
-        transfer(a, b, 0).andExpect(status().isBadRequest)
+
+        transfer(a, b, 1).andExpect(status().isCreated)
+        transfer(a, b, 100_000_000).andExpect(status().isCreated)
+
+        mockMvc.perform(balanceOf(a)).andExpect(jsonPath("$.balance").value(0))
+        mockMvc.perform(balanceOf(b)).andExpect(jsonPath("$.balance").value(100_000_001))
+    }
+
+    @Test
+    fun `1원 미만이거나 1억원을 넘는 이체는 400이고 양쪽 잔액은 그대로다`() {
+        val a = createAccount(200_000_000)
+        val b = createAccount()
+
+        listOf(-100L, 0L, 100_000_001L).forEach { value ->
+            transfer(a, b, value)
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("금액은 1원 이상 1억원 이하여야 합니다. (요청: $value)"))
+        }
+
+        mockMvc.perform(balanceOf(a)).andExpect(jsonPath("$.balance").value(200_000_000))
+        mockMvc.perform(balanceOf(b)).andExpect(jsonPath("$.balance").value(0))
     }
 
     @Test

@@ -70,4 +70,22 @@ class AccountTest {
         assertFailsWith<IllegalArgumentException> { account.withdraw(amount) }
         assertEquals(1_000, account.balance)
     }
+
+    @Test
+    fun `1억원은 출금할 수 있고 1억원을 넘으면 거부한다`() {
+        val account = Account(member = member(), balance = 200_000_001)
+        val e = assertFailsWith<IllegalArgumentException> { account.withdraw(100_000_001) }
+        assertEquals("금액은 1원 이상 1억원 이하여야 합니다. (요청: 100000001)", e.message)
+        assertEquals(200_000_001, account.balance)
+
+        account.withdraw(100_000_000)
+        assertEquals(100_000_001, account.balance)
+    }
+
+    @Test
+    fun `입금은 1억원을 넘어도 허용한다`() {
+        val account = Account(member = member())
+        account.deposit(100_000_001)
+        assertEquals(100_000_001, account.balance)
+    }
 }

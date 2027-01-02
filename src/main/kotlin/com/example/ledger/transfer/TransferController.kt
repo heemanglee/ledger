@@ -1,17 +1,23 @@
 package com.example.ledger.transfer
 
 import com.example.ledger.account.TransactionResponse
+import com.example.ledger.common.AMOUNT_LIMIT_MESSAGE
 import com.example.ledger.common.EXAMPLE_ACCOUNT_NOT_FOUND
 import com.example.ledger.common.EXAMPLE_IDEMPOTENCY_KEY_CONFLICT
 import com.example.ledger.common.EXAMPLE_INSUFFICIENT_BALANCE
 import com.example.ledger.common.EXAMPLE_TRANSFER
 import com.example.ledger.common.ErrorResponse
 import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
+import com.example.ledger.common.MAX_AMOUNT_PER_TRANSACTION
+import com.example.ledger.common.MIN_AMOUNT_PER_TRANSACTION
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.ExampleObject
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
+import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Min
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -68,7 +74,7 @@ class TransferController(
     fun transfer(
         // 헤더가 없으면 MissingRequestHeaderException이 나고 GlobalExceptionHandler가 400으로 응답한다
         @RequestHeader(IDEMPOTENCY_KEY_HEADER) idempotencyKey: String,
-        @RequestBody request: TransferRequest,
+        @Valid @RequestBody request: TransferRequest,
     ): TransferResponse {
         val result =
             transferService.transfer(request.fromAccountId, request.toAccountId, request.amount, idempotencyKey)
@@ -82,6 +88,8 @@ class TransferController(
 data class TransferRequest(
     val fromAccountId: Long,
     val toAccountId: Long,
+    @field:Min(MIN_AMOUNT_PER_TRANSACTION, message = AMOUNT_LIMIT_MESSAGE)
+    @field:Max(MAX_AMOUNT_PER_TRANSACTION, message = AMOUNT_LIMIT_MESSAGE)
     val amount: Long,
 )
 

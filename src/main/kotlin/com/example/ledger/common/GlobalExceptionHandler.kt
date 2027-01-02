@@ -44,6 +44,7 @@ class GlobalExceptionHandler {
                 examples = [
                     ExampleObject(name = "경로나 쿼리 값의 타입이 잘못됨", value = EXAMPLE_TYPE_MISMATCH),
                     ExampleObject(name = "요청 본문이 잘못됨", value = EXAMPLE_NOT_READABLE),
+                    ExampleObject(name = "출금이나 이체 금액이 범위를 벗어남", value = EXAMPLE_AMOUNT_OUT_OF_RANGE),
                 ],
             ),
         ],

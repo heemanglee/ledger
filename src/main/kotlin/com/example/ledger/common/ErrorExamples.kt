@@ -1,7 +1,7 @@
 package com.example.ledger.common
 
 // Swagger UI와 OpenAPI 스펙에 보여줄 오류 응답 예시다. 실제 응답에는 쓰이지 않는다.
-// 문구는 Exceptions.kt와 GlobalExceptionHandler의 메시지를 옮긴 것이므로, 메시지를 바꾸면 함께 수정한다.
+// 문구는 Exceptions.kt와 GlobalExceptionHandler, AmountLimit.kt의 메시지를 옮긴 것이므로, 메시지를 바꾸면 함께 수정한다.
 
 const val EXAMPLE_TYPE_MISMATCH = """
 {
@@ -14,6 +14,13 @@ const val EXAMPLE_NOT_READABLE = """
 {
   "status": 400,
   "message": "요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요."
+}
+"""
+
+const val EXAMPLE_AMOUNT_OUT_OF_RANGE = """
+{
+  "status": 400,
+  "message": "금액은 1원 이상 1억원 이하여야 합니다. (요청: 100000001)"
 }
 """
 

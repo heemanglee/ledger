@@ -1,5 +1,6 @@
 package com.example.ledger.account
 
+import com.example.ledger.common.AMOUNT_LIMIT_MESSAGE
 import com.example.ledger.common.EXAMPLE_ACCOUNT
 import com.example.ledger.common.EXAMPLE_ACCOUNT_CREATED
 import com.example.ledger.common.EXAMPLE_ACCOUNT_NOT_FOUND
@@ -11,6 +12,8 @@ import com.example.ledger.common.EXAMPLE_MEMBER_NOT_FOUND
 import com.example.ledger.common.EXAMPLE_WITHDRAW
 import com.example.ledger.common.ErrorResponse
 import com.example.ledger.common.IDEMPOTENCY_KEY_HEADER
+import com.example.ledger.common.MAX_AMOUNT_PER_TRANSACTION
+import com.example.ledger.common.MIN_AMOUNT_PER_TRANSACTION
 import com.example.ledger.transaction.Transaction
 import com.example.ledger.transaction.TransactionType
 import io.swagger.v3.oas.annotations.Operation
@@ -20,6 +23,8 @@ import io.swagger.v3.oas.annotations.media.ExampleObject
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotNull
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
@@ -174,7 +179,7 @@ class AccountController(
     fun deposit(
         @PathVariable id: Long,
         @RequestHeader(IDEMPOTENCY_KEY_HEADER) idempotencyKey: String,
-        @RequestBody request: AmountRequest,
+        @RequestBody request: DepositRequest,
     ): TransactionResponse = TransactionResponse.from(accountService.deposit(id, request.amount, idempotencyKey))
 
     @PostMapping("/{id}/withdraw")
@@ -220,7 +225,7 @@ class AccountController(
     fun withdraw(
         @PathVariable id: Long,
         @RequestHeader(IDEMPOTENCY_KEY_HEADER) idempotencyKey: String,
-        @RequestBody request: AmountRequest,
+        @Valid @RequestBody request: WithdrawRequest,
     ): TransactionResponse = TransactionResponse.from(accountService.withdraw(id, request.amount, idempotencyKey))
 }
 
@@ -229,7 +234,13 @@ data class CreateAccountRequest(
     val memberId: Long?,
 )
 
-data class AmountRequest(
+data class DepositRequest(
+    val amount: Long,
+)
+
+data class WithdrawRequest(
+    @field:Min(MIN_AMOUNT_PER_TRANSACTION, message = AMOUNT_LIMIT_MESSAGE)
+    @field:Max(MAX_AMOUNT_PER_TRANSACTION, message = AMOUNT_LIMIT_MESSAGE)
     val amount: Long,
 )
 

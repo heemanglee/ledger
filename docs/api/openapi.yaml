@@ -43,6 +43,11 @@ paths:
                   value:
                     status: 400
                     message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+                출금이나 이체 금액이 범위를 벗어남:
+                  description: 출금이나 이체 금액이 범위를 벗어남
+                  value:
+                    status: 400
+                    message: "금액은 1원 이상 1억원 이하여야 합니다. (요청: 100000001)"
         "201":
           description: 이체 성공
           content:
@@ -126,6 +131,11 @@ paths:
                   value:
                     status: 400
                     message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+                출금이나 이체 금액이 범위를 벗어남:
+                  description: 출금이나 이체 금액이 범위를 벗어남
+                  value:
+                    status: 400
+                    message: "금액은 1원 이상 1억원 이하여야 합니다. (요청: 100000001)"
         "201":
           description: 회원 가입 성공
           content:
@@ -183,6 +193,11 @@ paths:
                   value:
                     status: 400
                     message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+                출금이나 이체 금액이 범위를 벗어남:
+                  description: 출금이나 이체 금액이 범위를 벗어남
+                  value:
+                    status: 400
+                    message: "금액은 1원 이상 1억원 이하여야 합니다. (요청: 100000001)"
         "201":
           description: 계좌 개설 성공
           content:
@@ -231,7 +246,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AmountRequest"
+              $ref: "#/components/schemas/WithdrawRequest"
         required: true
       responses:
         "400":
@@ -251,6 +266,11 @@ paths:
                   value:
                     status: 400
                     message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+                출금이나 이체 금액이 범위를 벗어남:
+                  description: 출금이나 이체 금액이 범위를 벗어남
+                  value:
+                    status: 400
+                    message: "금액은 1원 이상 1억원 이하여야 합니다. (요청: 100000001)"
         "201":
           description: 출금 성공
           content:
@@ -318,7 +338,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AmountRequest"
+              $ref: "#/components/schemas/DepositRequest"
         required: true
       responses:
         "400":
@@ -338,6 +358,11 @@ paths:
                   value:
                     status: 400
                     message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+                출금이나 이체 금액이 범위를 벗어남:
+                  description: 출금이나 이체 금액이 범위를 벗어남
+                  value:
+                    status: 400
+                    message: "금액은 1원 이상 1억원 이하여야 합니다. (요청: 100000001)"
         "201":
           description: 입금 성공
           content:
@@ -409,6 +434,11 @@ paths:
                   value:
                     status: 400
                     message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+                출금이나 이체 금액이 범위를 벗어남:
+                  description: 출금이나 이체 금액이 범위를 벗어남
+                  value:
+                    status: 400
+                    message: "금액은 1원 이상 1억원 이하여야 합니다. (요청: 100000001)"
         "200":
           description: 회원 조회 성공
           content:
@@ -467,6 +497,11 @@ paths:
                   value:
                     status: 400
                     message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+                출금이나 이체 금액이 범위를 벗어남:
+                  description: 출금이나 이체 금액이 범위를 벗어남
+                  value:
+                    status: 400
+                    message: "금액은 1원 이상 1억원 이하여야 합니다. (요청: 100000001)"
         "200":
           description: 계좌 목록 조회 성공
           content:
@@ -530,6 +565,11 @@ paths:
                   value:
                     status: 400
                     message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+                출금이나 이체 금액이 범위를 벗어남:
+                  description: 출금이나 이체 금액이 범위를 벗어남
+                  value:
+                    status: 400
+                    message: "금액은 1원 이상 1억원 이하여야 합니다. (요청: 100000001)"
         "200":
           description: 계좌 조회 성공
           content:
@@ -597,6 +637,11 @@ paths:
                   value:
                     status: 400
                     message: 요청 본문을 읽을 수 없습니다. JSON 형식과 필드 타입을 확인해 주세요.
+                출금이나 이체 금액이 범위를 벗어남:
+                  description: 출금이나 이체 금액이 범위를 벗어남
+                  value:
+                    status: 400
+                    message: "금액은 1원 이상 1억원 이하여야 합니다. (요청: 100000001)"
         "200":
           description: 거래 내역 조회 성공
           content:
@@ -665,6 +710,8 @@ components:
         amount:
           type: integer
           format: int64
+          maximum: 100000000
+          minimum: 1
       required:
       - amount
       - fromAccountId
@@ -782,7 +829,17 @@ components:
       - balance
       - id
       - type
-    AmountRequest:
+    WithdrawRequest:
+      type: object
+      properties:
+        amount:
+          type: integer
+          format: int64
+          maximum: 100000000
+          minimum: 1
+      required:
+      - amount
+    DepositRequest:
       type: object
       properties:
         amount:

@@ -1,6 +1,8 @@
 package com.example.ledger.account
 
+import com.example.ledger.common.AMOUNT_LIMIT_RULE
 import com.example.ledger.common.InsufficientBalanceException
+import com.example.ledger.common.MAX_AMOUNT_PER_TRANSACTION
 import com.example.ledger.member.Member
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
@@ -56,6 +58,9 @@ class Account(
 
     fun withdraw(amount: Long) {
         validateAmount(amount)
+        // 1회 한도는 USER 계좌의 출금과 이체에만 적용한다.
+        // 입금도 SYSTEM 계좌의 withdraw를 호출하므로, 모든 계좌에 적용하면 입금까지 제한된다.
+        if (type == AccountType.USER) validateAmountLimit(amount)
         // SYSTEM 계좌는 음수 잔액을 허용하므로 잔액 부족 검사는 USER 계좌에만 적용한다.
         // 검사를 먼저 하고 통과할 때만 차감하므로, 예외가 나면 잔액은 그대로다
         if (type == AccountType.USER && amount > balance) throw InsufficientBalanceException(balance, amount)
@@ -63,4 +68,7 @@ class Account(
     }
 
     private fun validateAmount(amount: Long) = require(amount > 0) { "금액은 0보다 커야 합니다." }
+
+    private fun validateAmountLimit(amount: Long) =
+        require(amount <= MAX_AMOUNT_PER_TRANSACTION) { "$AMOUNT_LIMIT_RULE (요청: $amount)" }
 }

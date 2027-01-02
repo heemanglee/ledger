@@ -153,6 +153,14 @@ class AccountControllerTest {
         assertEquals(0, transactionsOf(systemId).size)
     }
 
+    @Test
+    fun `입금에는 1회 한도가 없어 1억원을 넘어도 성공한다`() {
+        val id = createAccount()
+        deposit(id, 100_000_001)
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.balanceAfter").value(100_000_001))
+    }
+
     // ---- 입금 쌍 기록 ----
 
     @Test
@@ -326,9 +334,30 @@ class AccountControllerTest {
     }
 
     @Test
-    fun `0 이하 금액 출금은 400`() {
+    fun `1원과 1억원은 출금할 수 있다`() {
         val id = createAccount()
-        withdraw(id, -100).andExpect(status().isBadRequest)
+        deposit(id, 100_000_001).andExpect(status().isCreated)
+
+        withdraw(id, 1).andExpect(status().isCreated)
+        withdraw(id, 100_000_000)
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.balanceAfter").value(0))
+    }
+
+    @Test
+    fun `1원 미만이거나 1억원을 넘는 출금은 400이고 기록이 남지 않는다`() {
+        val id = createAccount()
+        deposit(id, 200_000_000).andExpect(status().isCreated)
+
+        listOf(-100L, 0L, 100_000_001L).forEach { value ->
+            withdraw(id, value)
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("금액은 1원 이상 1억원 이하여야 합니다. (요청: $value)"))
+        }
+
+        mockMvc.perform(get("/accounts/$id")).andExpect(jsonPath("$.balance").value(200_000_000))
+        assertEquals(listOf(TransactionType.DEPOSIT), transactionsOf(id).map { it.type })
     }
 
     @Test
